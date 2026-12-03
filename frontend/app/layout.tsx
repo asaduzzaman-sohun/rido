@@ -1,8 +1,26 @@
-import type {Metadata} from "next";
-import type {ReactNode} from "react";
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { DM_Sans, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 import StoreProvider from "@/lib/StoreProvider";
+import { UiProvider } from "@/lib/UiContext";
 import SiteShell from "@/components/SiteShell";
+
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: ["400"],
+  style: ["normal", "italic"],
+  variable: "--font-serif",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: { default: "Rido | Rides in Dhaka", template: "%s | Rido" },
   description:
@@ -15,6 +33,21 @@ export const metadata: Metadata = {
     type: "website",
   },
 };
-export default function RootLayout({children}:{children:ReactNode}) {
-  return <html lang="en"><body><StoreProvider><SiteShell>{children}</SiteShell></StoreProvider></body></html>;
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html
+      lang="en"
+      className={`${dmSans.variable} ${instrumentSerif.variable}`}
+      suppressHydrationWarning
+    >
+      <body>
+        <UiProvider>
+          <StoreProvider>
+            <SiteShell>{children}</SiteShell>
+          </StoreProvider>
+        </UiProvider>
+      </body>
+    </html>
+  );
 }
