@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { dash } from "./dashboardApi";
 import { Workspace } from "./Trips";
-import { Accounts, Analytics, Earnings, History } from "./Records";
+import { Accounts, Analytics, AuditLogs, Earnings, History } from "./Records";
 import Profile from "./Profile";
 import s from "./dashboard.module.css";
 function Dashboard() {
@@ -17,7 +17,8 @@ function Dashboard() {
       ? [
           ["overview", "Overview"],
           ["history", "Rides"],
-          ["accounts", "Accounts"],
+          ["accounts", "Accounts & KYC"],
+          ["audit", "Audit log"],
         ]
       : [
           ["overview", user.role === "driver" ? "Drive" : "Book a ride"],
@@ -47,6 +48,8 @@ function Dashboard() {
         <Profile user={user} />
       ) : view === "accounts" ? (
         <Accounts />
+      ) : view === "audit" ? (
+        <AuditLogs />
       ) : view === "earnings" ? (
         <Earnings />
       ) : user.role === "admin" ? (

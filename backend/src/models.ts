@@ -7,6 +7,12 @@ export const accountStates = [
   "blocked",
   "suspended",
 ] as const;
+export const kycStates = [
+  "not_submitted",
+  "submitted",
+  "verified",
+  "rejected",
+] as const;
 export const rideStates = [
   "requested",
   "accepted",
@@ -46,12 +52,19 @@ const userSchema = new Schema(
     online: { type: Boolean, default: false },
     phone: { type: String, default: "" },
     vehicle: { type: String, default: "" },
+    vehiclePlate: { type: String, default: "" },
+    licenseNumber: { type: String, default: "" },
+    nidNumber: { type: String, default: "" },
+    kycStatus: { type: String, enum: kycStates, default: "not_submitted" },
+    kycNotes: { type: String, default: "" },
     emergencyContact: { type: String, default: "" },
     location: { type: geoPointSchema, default: undefined },
     locationUpdatedAt: { type: Date, default: undefined },
     ratingSum: { type: Number, default: 0, select: false },
     ratingCount: { type: Number, default: 0 },
     ratingAvg: { type: Number, default: 0 },
+    resetTokenHash: { type: String, default: undefined, select: false },
+    resetTokenExpiresAt: { type: Date, default: undefined, select: false },
     sessionVersion: { type: Number, default: 0, select: false },
   },
   { timestamps: true },
@@ -108,3 +121,15 @@ export const participants = [
   { path: "rider", select: "name phone ratingAvg ratingCount" },
   { path: "driver", select: "name phone vehicle ratingAvg ratingCount" },
 ];
+
+const auditLogSchema = new Schema(
+  {
+    actor: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    action: { type: String, required: true },
+    targetUser: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    details: { type: String, default: "" },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+auditLogSchema.index({ createdAt: -1 });
+export const AuditLog = mongoose.model("AuditLog", auditLogSchema);

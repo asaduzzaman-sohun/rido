@@ -9,11 +9,12 @@ import {
   pageNumber,
   publicUser,
 } from "./auth";
-import { accountStates, Ride, User, userRoles } from "./models";
+import { accountStates, AuditLog, Ride, User, userRoles } from "./models";
 import { rid } from "./rides";
 
 export function reportingRoutes(notify: (...members: string[]) => void) {
   const router = Router();
+
   router.get("/earnings", authenticate, active, only("driver"), async (req, res) => {
     const series = await Ride.aggregate<{ date: string; amount: number }>([
       { $match: { driver: req.account._id, status: "completed" } },
@@ -47,7 +48,9 @@ export function reportingRoutes(notify: (...members: string[]) => void) {
       series,
     });
   });
+
   router.use("/admin", authenticate, active, only("admin"));
+
   router.get("/admin/users", async (req, res) => {
     const q = z
       .object({
@@ -78,38 +81,113 @@ export function reportingRoutes(notify: (...members: string[]) => void) {
       pages: Math.ceil(total / 10),
     });
   });
+
   router.patch("/admin/users/:id", async (req, res) => {
-    const { status } = z
-      .object({ status: z.enum(["active", "suspended", "blocked"]) })
+    const body = z
+      .object({
+        status: z.enum(["active", "suspended", "blocked"]).optional(),
+        kycStatus: z.enum(["verified", "rejected"]).optional(),
+        kycNotes: z.string().trim().max(300).optional(),
+      })
+      .strict()
+      .refine(
+        (v) => v.status !== undefined || v.kycStatus !== undefined,
+        "Provide status or kycStatus",
+      )
       .parse(req.body);
+
     const user = await User.findById(rid.parse(req.params.id));
     if (!user) throw new HttpError(404, "Account not found");
-    if (
-      user.role === "admin" ||
-      (status === "suspended" && user.role !== "driver")
-    )
+    if (user.role === "admin")
       throw new HttpError(403, "Status unavailable for this role");
-    if (
-      status !== "active" &&
-      (await Ride.exists({
-        riderActive: true,
-        $or: [{ driver: user._id }, { rider: user._id }],
-      }))
-    )
-      throw new HttpError(
-        409,
-        "Finish the active ride before changing account status",
-      );
-    user.status = status;
-    if (status !== "active") user.online = false;
+
+    if (body.status !== undefined) {
+      if (body.status === "suspended" && user.role !== "driver")
+        throw new HttpError(403, "Status unavailable for this role");
+      if (
+        body.status !== "active" &&
+        (await Ride.exists({
+          riderActive: true,
+          $or: [{ driver: user._id }, { rider: user._id }],
+        }))
+      )
+        throw new HttpError(
+          409,
+          "Finish the active ride before changing account status",
+        );
+      user.status = body.status;
+      if (body.status !== "active") user.online = false;
+    }
+
+    if (body.kycStatus !== undefined) {
+      if (user.role !== "driver")
+        throw new HttpError(400, "KYC applies only to driver accounts");
+      user.kycStatus = body.kycStatus;
+      if (body.kycNotes !== undefined) user.kycNotes = body.kycNotes;
+    }
+
     await user.save();
+
+    const changes: string[] = [];
+    if (body.status) changes.push(`status=${body.status}`);
+    if (body.kycStatus) changes.push(`kyc=${body.kycStatus}`);
+    if (body.kycNotes) changes.push(`notes="${body.kycNotes}"`);
+
+    await AuditLog.create({
+      actor: req.account._id,
+      action: body.kycStatus
+        ? `driver.kyc_${body.kycStatus}`
+        : "user.status_updated",
+      targetUser: user._id,
+      details: changes.join(", "),
+    });
+
     notify(String(user._id));
     res.json(publicUser(user));
   });
-  router.get("/admin/analytics", async (req, res) => {
-    const [rideCount, activeDrivers, series] = await Promise.all([
+
+  router.get("/admin/audit-logs", async (req, res) => {
+    const { page } = z.object({ page: pageNumber }).parse(req.query);
+    const [logs, total] = await Promise.all([
+      AuditLog.find({})
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * 15)
+        .limit(15)
+        .populate({ path: "actor", select: "name email" })
+        .populate({ path: "targetUser", select: "name email role" }),
+      AuditLog.countDocuments({}),
+    ]);
+    res.json({
+      items: logs.map((l) => ({
+        _id: String(l._id),
+        action: l.action,
+        details: l.details,
+        createdAt: l.createdAt,
+        actor: l.actor,
+        targetUser: l.targetUser,
+      })),
+      total,
+      page,
+      pages: Math.ceil(total / 15),
+    });
+  });
+
+  router.get("/admin/analytics", async (_req, res) => {
+    const [
+      rideCount,
+      completedRides,
+      cancelledRides,
+      activeDrivers,
+      pendingDrivers,
+      totalUsers,
+      series,
+    ] = await Promise.all([
       Ride.countDocuments(),
+      Ride.countDocuments({ status: "completed" }),
+      Ride.countDocuments({ status: "cancelled" }),
       User.countDocuments({ role: "driver", online: true, status: "active" }),
+      User.countDocuments({ role: "driver", status: "pending" }),
+      User.countDocuments(),
       Ride.aggregate<{ date: string; rides: number; revenue: number }>([
         {
           $group: {
@@ -132,10 +210,15 @@ export function reportingRoutes(notify: (...members: string[]) => void) {
     ]);
     res.json({
       rideCount,
+      completedRides,
+      cancelledRides,
       activeDrivers,
+      pendingDrivers,
+      totalUsers,
       revenue: series.reduce((sum, row) => sum + row.revenue, 0),
       series,
     });
   });
+
   return router;
 }

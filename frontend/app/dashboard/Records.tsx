@@ -4,6 +4,7 @@ import {
   dash,
   labels,
   money,
+  when,
   type AccountStatus,
   type User,
 } from "./dashboardApi";
@@ -160,14 +161,57 @@ export function Accounts() {
   const q = dash.usePeopleQuery({ ...params, page });
   const [change, state] = dash.useModerateMutation();
   const { act, notice } = useFeedback();
-  const action = (u: User, status: AccountStatus, label: string) => (
+
+  function exportUsersCsv() {
+    const items = q.currentData?.items ?? [];
+    if (items.length === 0) return;
+    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const header = [
+      "ID",
+      "Name",
+      "Email",
+      "Role",
+      "Status",
+      "KYC Status",
+      "Vehicle",
+      "Plate",
+      "License",
+      "Rating",
+    ];
+    const rows = items.map((u) => [
+      u._id,
+      u.name,
+      u.email,
+      u.role,
+      u.status,
+      u.kycStatus ?? "",
+      u.vehicle,
+      u.vehiclePlate ?? "",
+      u.licenseNumber ?? "",
+      u.ratingCount ? `${u.ratingAvg?.toFixed(1)} (${u.ratingCount})` : "",
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(esc).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `rido-users-page-${page}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const action = (
+    u: User,
+    payload: { status?: AccountStatus; kycStatus?: "verified" | "rejected" },
+    label: string,
+  ) => (
     <button
       disabled={state.isLoading}
       className={s.subtle}
       onClick={() =>
         act(
-          () => change({ id: u._id, status }).unwrap(),
-          "Account status updated.",
+          () => change({ id: u._id, ...payload }).unwrap(),
+          "Account updated.",
         )
       }
     >
@@ -176,7 +220,14 @@ export function Accounts() {
   );
   return (
     <section className={s.card}>
-      <h2>Accounts</h2>
+      <div className={s.split}>
+        <h2>Accounts & Driver KYC</h2>
+        {q.currentData && q.currentData.items.length > 0 && (
+          <button type="button" className={s.subtle} onClick={exportUsersCsv}>
+            Export CSV
+          </button>
+        )}
+      </div>
       <form
         className={s.filters}
         onSubmit={(e) => {
@@ -217,31 +268,102 @@ export function Accounts() {
       {q.currentData?.items.length === 0 && <p>No matching accounts.</p>}
       {q.currentData?.items.map((u) => (
         <article className={s.person} key={u._id}>
-          <div>
-            <strong>{u.name}</strong>
+          <div style={{ display: "grid", gap: "0.2rem" }}>
+            <div className={s.actions}>
+              <strong>{u.name}</strong>
+              <span className={s.pill}>{u.role}</span>
+              <span className={s.pill}>{u.status}</span>
+              {u.role === "driver" && (
+                <span className={s.ratingBadge}>
+                  KYC: {u.kycStatus || "not_submitted"}
+                </span>
+              )}
+            </div>
             <p>{u.email}</p>
+            {u.role === "driver" && (u.vehicle || u.licenseNumber || u.vehiclePlate) && (
+              <small>
+                {[
+                  u.vehicle && `Vehicle: ${u.vehicle}`,
+                  u.vehiclePlate && `Plate: ${u.vehiclePlate}`,
+                  u.licenseNumber && `License: ${u.licenseNumber}`,
+                  u.nidNumber && `NID: ${u.nidNumber}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </small>
+            )}
             <small>
-              {u.role} · {u.status} · ID {u._id}
+              ID {u._id}
+              {u.ratingCount
+                ? ` · ★ ${u.ratingAvg?.toFixed(1)} (${u.ratingCount})`
+                : ""}
             </small>
           </div>
           <div className={s.actions}>
             {u.role === "rider" &&
               action(
                 u,
-                u.status === "blocked" ? "active" : "blocked",
+                { status: u.status === "blocked" ? "active" : "blocked" },
                 u.status === "blocked" ? "Unblock rider" : "Block rider",
               )}
-            {u.role === "driver" &&
-              action(
-                u,
-                u.status === "active" ? "suspended" : "active",
-                u.status === "active" ? "Suspend driver" : "Approve driver",
-              )}
+            {u.role === "driver" && (
+              <>
+                {action(
+                  u,
+                  u.status === "active"
+                    ? { status: "suspended" }
+                    : { status: "active", kycStatus: "verified" },
+                  u.status === "active"
+                    ? "Suspend driver"
+                    : "Approve & verify KYC",
+                )}
+                {u.kycStatus !== "rejected" &&
+                  u.status === "pending" &&
+                  action(u, { kycStatus: "rejected" }, "Reject KYC")}
+              </>
+            )}
           </div>
         </article>
       ))}
       {q.currentData && (
         <Pager page={page} pages={q.currentData.pages} change={setPage} />
+      )}
+    </section>
+  );
+}
+export function AuditLogs() {
+  const [page, setPage] = useState(1);
+  const q = dash.useAuditLogsQuery({ page });
+  return (
+    <section className={s.card}>
+      <h2>Admin audit log</h2>
+      <QueryState loading={q.isFetching} error={q.error} />
+      {q.currentData?.items.length === 0 && (
+        <div className={s.emptyState}>
+          <strong>No admin actions recorded yet</strong>
+          <p>Account approvals, suspensions, and KYC reviews appear here automatically.</p>
+        </div>
+      )}
+      {q.currentData && q.currentData.items.length > 0 && (
+        <>
+          <ul className={s.reviewList}>
+            {q.currentData.items.map((log) => (
+              <li className={s.reviewItem} key={log._id}>
+                <div className={s.split}>
+                  <strong>{log.action}</strong>
+                  <small>{when(log.createdAt)}</small>
+                </div>
+                <p>
+                  By <strong>{log.actor?.name ?? "Admin"}</strong> →{" "}
+                  {log.targetUser?.name ?? "Account"} (
+                  {log.targetUser?.email ?? "—"})
+                </p>
+                {log.details && <small>{log.details}</small>}
+              </li>
+            ))}
+          </ul>
+          <Pager page={page} pages={q.currentData.pages} change={setPage} />
+        </>
       )}
     </section>
   );
@@ -317,8 +439,12 @@ export function Analytics() {
           <Stats
             items={[
               ["Total rides", v.rideCount],
+              ["Completed", v.completedRides ?? 0],
+              ["Cancelled", v.cancelledRides ?? 0],
               ["Revenue", money(v.revenue)],
-              ["Active drivers", v.activeDrivers],
+              ["Online drivers", v.activeDrivers],
+              ["Pending drivers", v.pendingDrivers ?? 0],
+              ["Total users", v.totalUsers ?? 0],
             ]}
           />
           <BarChart

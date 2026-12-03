@@ -34,6 +34,11 @@ export function publicUser(user: Account) {
     online,
     phone,
     vehicle,
+    vehiclePlate,
+    licenseNumber,
+    nidNumber,
+    kycStatus,
+    kycNotes,
     emergencyContact,
     location,
     ratingAvg,
@@ -49,6 +54,11 @@ export function publicUser(user: Account) {
     online,
     phone,
     vehicle,
+    vehiclePlate: vehiclePlate ?? "",
+    licenseNumber: licenseNumber ?? "",
+    nidNumber: nidNumber ?? "",
+    kycStatus: kycStatus ?? "not_submitted",
+    kycNotes: kycNotes ?? "",
     emergencyContact,
     location:
       coords && coords.length === 2

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
@@ -55,14 +56,21 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
         role: z.enum(["rider", "driver"]),
         phone: phone.optional(),
         vehicle: shortText.optional(),
+        vehiclePlate: z.string().trim().max(40).optional(),
+        licenseNumber: z.string().trim().max(60).optional(),
+        nidNumber: z.string().trim().max(40).optional(),
       })
       .strict()
       .parse(req.body);
     const { password: plain, ...details } = data;
+    const hasKyc =
+      data.role === "driver" &&
+      Boolean(data.licenseNumber || data.nidNumber || data.vehiclePlate);
     const user = await User.create({
       ...details,
       passwordHash: await bcrypt.hash(plain, 12),
       status: data.role === "driver" ? "pending" : "active",
+      kycStatus: hasKyc ? "submitted" : "not_submitted",
     });
     res.status(201).json(session(user));
   });
@@ -80,9 +88,100 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
     res.json(session(user));
   });
 
+  accounts.post("/auth/forgot-password", async (req, res) => {
+    const { email: targetEmail } = z.object({ email }).strict().parse(req.body);
+    const user = await User.findOne({ email: targetEmail });
+    let devResetToken: string | undefined;
+    if (user) {
+      const rawToken = crypto.randomBytes(4).toString("hex").toUpperCase();
+      const tokenHash = crypto
+        .createHash("sha256")
+        .update(rawToken)
+        .digest("hex");
+      await User.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            resetTokenHash: tokenHash,
+            resetTokenExpiresAt: new Date(Date.now() + 15 * 60 * 1000),
+          },
+        },
+      );
+      if (process.env.NODE_ENV !== "production") {
+        devResetToken = rawToken;
+      }
+    }
+    res.json({
+      message:
+        "If an account exists for that email, a password reset code has been generated.",
+      ...(devResetToken ? { devResetToken } : {}),
+    });
+  });
+
+  accounts.post("/auth/reset-password", async (req, res) => {
+    const data = z
+      .object({
+        email,
+        token: z.string().trim().min(4).max(128),
+        newPassword: password,
+      })
+      .strict()
+      .parse(req.body);
+
+    const tokenHash = crypto
+      .createHash("sha256")
+      .update(data.token.trim().toUpperCase())
+      .digest("hex");
+
+    const user = await User.findOne({
+      email: data.email,
+      resetTokenHash: tokenHash,
+      resetTokenExpiresAt: { $gt: new Date() },
+    }).select("+sessionVersion");
+
+    if (!user) {
+      throw new HttpError(400, "Reset code is invalid or expired");
+    }
+
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: { passwordHash: await bcrypt.hash(data.newPassword, 12) },
+        $unset: { resetTokenHash: 1, resetTokenExpiresAt: 1 },
+        $inc: { sessionVersion: 1 },
+      },
+    );
+
+    res.json({ message: "Password updated. You can now log in." });
+  });
+
   accounts.use("/me", authenticate);
   accounts.get("/me", (req, res) => {
     res.json(publicUser(req.account));
+  });
+
+  accounts.patch("/me/kyc", only("driver"), async (req, res) => {
+    const data = z
+      .object({
+        vehicle: shortText,
+        vehiclePlate: z.string().trim().min(2).max(40),
+        licenseNumber: z.string().trim().min(4).max(60),
+        nidNumber: z.string().trim().min(6).max(40),
+      })
+      .strict()
+      .parse(req.body);
+    const user = await User.findByIdAndUpdate(
+      req.account._id,
+      {
+        $set: {
+          ...data,
+          kycStatus: "submitted",
+          kycNotes: "",
+        },
+      },
+      { returnDocument: "after" },
+    ).orFail();
+    res.json(publicUser(user));
   });
 
   accounts.patch("/me", active, async (req, res) => {

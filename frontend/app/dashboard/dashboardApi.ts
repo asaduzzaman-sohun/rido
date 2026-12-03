@@ -24,6 +24,7 @@ export interface NearbyDriver {
   etaMinutes: number;
   location?: { lng: number; lat: number };
 }
+export type KycStatus = "not_submitted" | "submitted" | "verified" | "rejected";
 export interface User {
   _id: string;
   name: string;
@@ -32,11 +33,24 @@ export interface User {
   status: AccountStatus;
   phone: string;
   vehicle: string;
+  vehiclePlate?: string;
+  licenseNumber?: string;
+  nidNumber?: string;
+  kycStatus?: KycStatus;
+  kycNotes?: string;
   emergencyContact: string;
   online: boolean;
   location?: { lng: number; lat: number };
   ratingAvg?: number;
   ratingCount?: number;
+}
+export interface AuditEntry {
+  _id: string;
+  action: string;
+  details: string;
+  createdAt: string;
+  actor?: { name: string; email: string } | null;
+  targetUser?: { name: string; email: string; role: Role } | null;
 }
 export type VehicleType = "bike" | "cng" | "car" | "premier";
 export interface Ride {
@@ -222,19 +236,35 @@ export const dash = tagged.injectEndpoints({
       query: (params) => ({ url: "/admin/users", params }),
       providesTags: ["Members"],
     }),
-    moderate: b.mutation<User, { id: string; status: AccountStatus }>({
-      query: ({ id, status }) => ({
+    moderate: b.mutation<
+      User,
+      {
+        id: string;
+        status?: AccountStatus;
+        kycStatus?: "verified" | "rejected";
+        kycNotes?: string;
+      }
+    >({
+      query: ({ id, ...body }) => ({
         url: "/admin/users/" + id,
         method: "PATCH",
-        body: { status },
+        body,
       }),
       invalidatesTags: ["Members", "Trips"],
+    }),
+    auditLogs: b.query<Page<AuditEntry>, { page?: number }>({
+      query: (params) => ({ url: "/admin/audit-logs", params }),
+      providesTags: ["Members"],
     }),
     analytics: b.query<
       {
         rideCount: number;
+        completedRides?: number;
+        cancelledRides?: number;
         revenue: number;
         activeDrivers: number;
+        pendingDrivers?: number;
+        totalUsers?: number;
         series: { date: string; rides: number; revenue: number }[];
       },
       void

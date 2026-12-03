@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
 import { createApp } from "../src/app";
-import { Ride, User } from "../src/models";
+import { AuditLog, Ride, User } from "../src/models";
 
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "test-secret-key-that-is-at-least-32-chars-long";
@@ -25,7 +25,11 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Ride.deleteMany({})]);
+  await Promise.all([
+    User.deleteMany({}),
+    Ride.deleteMany({}),
+    AuditLog.deleteMany({}),
+  ]);
 });
 
 async function registerUser(
@@ -621,5 +625,97 @@ describe("Vehicle tiers, promo codes & pickup OTP", () => {
     expect(booked.body.promoCode).toBe("RIDO50");
     expect(booked.body.discount).toBe(50);
     expect(booked.body.pickupOtp).toMatch(/^\d{4}$/);
+  });
+});
+
+describe("Password reset, Driver KYC & Admin Audit Logs", () => {
+  it("resets password with valid token, invalidates old JWT, and rejects bad token", async () => {
+    const reg = await registerUser("rider", "reset@rido.test");
+    const oldToken = reg.body.token as string;
+
+    const forgot = await request(app)
+      .post("/api/auth/forgot-password")
+      .send({ email: "reset@rido.test" });
+    expect(forgot.status).toBe(200);
+    expect(forgot.body.devResetToken).toBeTruthy();
+
+    // Bad token fails
+    const bad = await request(app)
+      .post("/api/auth/reset-password")
+      .send({
+        email: "reset@rido.test",
+        token: "WRONGCODE",
+        newPassword: "BrandNewPassword1!",
+      });
+    expect(bad.status).toBe(400);
+
+    // Valid token succeeds
+    const ok = await request(app)
+      .post("/api/auth/reset-password")
+      .send({
+        email: "reset@rido.test",
+        token: forgot.body.devResetToken,
+        newPassword: "BrandNewPassword1!",
+      });
+    expect(ok.status).toBe(200);
+
+    // Old JWT is invalidated
+    const stale = await request(app)
+      .get("/api/me")
+      .set("Authorization", `Bearer ${oldToken}`);
+    expect(stale.status).toBe(401);
+
+    // Login works with new password
+    const login = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "reset@rido.test", password: "BrandNewPassword1!" });
+    expect(login.status).toBe(200);
+    expect(login.body.token).toBeTruthy();
+  });
+
+  it("allows pending driver to submit KYC, admin to verify & log audit trail, and returns enriched analytics", async () => {
+    const adminToken = await createAdminToken();
+    const driver = await registerUser("driver", "kyc@rido.test");
+    expect(driver.body.user.kycStatus).toBe("not_submitted");
+
+    // Pending driver submits KYC
+    const kyc = await request(app)
+      .patch("/api/me/kyc")
+      .set("Authorization", `Bearer ${driver.body.token}`)
+      .send({
+        vehicle: "Toyota Premio",
+        vehiclePlate: "DHAKA METRO-GA 12-3456",
+        licenseNumber: "DL-BD-987654",
+        nidNumber: "1995261234567",
+      });
+    expect(kyc.status).toBe(200);
+    expect(kyc.body.kycStatus).toBe("submitted");
+
+    // Admin approves driver + verifies KYC
+    const verify = await request(app)
+      .patch(`/api/admin/users/${driver.body.user._id}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "active", kycStatus: "verified", kycNotes: "Docs valid" });
+    expect(verify.status).toBe(200);
+    expect(verify.body.status).toBe("active");
+    expect(verify.body.kycStatus).toBe("verified");
+
+    // Audit log records the admin action
+    const logs = await request(app)
+      .get("/api/admin/audit-logs")
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(logs.status).toBe(200);
+    expect(logs.body.items).toHaveLength(1);
+    expect(logs.body.items[0].action).toBe("driver.kyc_verified");
+    expect(logs.body.items[0].targetUser.email).toBe("kyc@rido.test");
+
+    // Enriched analytics
+    const analytics = await request(app)
+      .get("/api/admin/analytics")
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(analytics.status).toBe(200);
+    expect(analytics.body.totalUsers).toBe(2);
+    expect(analytics.body.pendingDrivers).toBe(0);
+    expect(analytics.body.completedRides).toBe(0);
   });
 });
