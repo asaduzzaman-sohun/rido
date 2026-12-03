@@ -176,6 +176,7 @@ export default function Home() {
         </figure>
       </section>
 
+      <QuickFareWidget />
       <section className="rd-metrics" aria-label="Platform highlights">
         {METRICS.map(([value, en, bn]) => (
           <div key={en} className="rd-metric">
@@ -185,7 +186,7 @@ export default function Home() {
         ))}
       </section>
 
-      <QuickFareWidget />
+
 
       <section className="rd-section">
         <div className="rd-section-head">

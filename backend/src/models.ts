@@ -52,6 +52,7 @@ const userSchema = new Schema(
     online: { type: Boolean, default: false },
     phone: { type: String, default: "" },
     vehicle: { type: String, default: "" },
+    vehicleType: { type: String, enum: vehicleTypes, default: "car" },
     vehiclePlate: { type: String, default: "" },
     licenseNumber: { type: String, default: "" },
     nidNumber: { type: String, default: "" },
@@ -86,10 +87,21 @@ const rideSchema = new Schema(
     pickupPoint: { type: geoPointSchema, default: undefined },
     vehicleType: { type: String, enum: vehicleTypes, default: "car" },
     paymentMethod: { type: String, required: true },
+    paymentStatus: {
+      type: String,
+      enum: ["pending", "paid"],
+      default: "pending",
+    },
     promoCode: { type: String, default: undefined },
     discount: { type: Number, default: 0 },
     fare: { type: Number, required: true },
     pickupOtp: { type: String, default: undefined },
+    cancelledBy: {
+      type: String,
+      enum: ["rider", "driver", "admin"],
+      default: undefined,
+    },
+    cancelReason: { type: String, default: undefined },
     status: { type: String, enum: rideStates, required: true },
     riderActive: { type: Boolean, required: true },
     driverActive: { type: Boolean, required: true },
@@ -114,12 +126,18 @@ rideSchema.index(
   { unique: true, partialFilterExpression: { driverActive: true } },
 );
 rideSchema.index({ pickupPoint: "2dsphere" }, { sparse: true });
+rideSchema.index({ status: 1, createdAt: 1 });
+rideSchema.index({ driver: 1, status: 1 });
+rideSchema.index({ rider: 1, promoCode: 1 });
 rideSchema.index({ createdAt: -1 });
 export const Ride = mongoose.model("Ride", rideSchema);
 
 export const participants = [
   { path: "rider", select: "name phone ratingAvg ratingCount" },
-  { path: "driver", select: "name phone vehicle ratingAvg ratingCount" },
+  { path: "driver", select: "name phone vehicle vehicleType ratingAvg ratingCount" },
+];
+export const openOfferParticipants = [
+  { path: "rider", select: "name ratingAvg ratingCount" },
 ];
 
 const auditLogSchema = new Schema(

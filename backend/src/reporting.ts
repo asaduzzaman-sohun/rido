@@ -9,45 +9,58 @@ import {
   pageNumber,
   publicUser,
 } from "./auth";
-import { accountStates, AuditLog, Ride, User, userRoles } from "./models";
+import {
+  accountStates,
+  AuditLog,
+  participants,
+  Ride,
+  User,
+  userRoles,
+} from "./models";
 import { rid } from "./rides";
 
 export function reportingRoutes(notify: (...members: string[]) => void) {
   const router = Router();
 
-  router.get("/earnings", authenticate, active, only("driver"), async (req, res) => {
-    const series = await Ride.aggregate<{ date: string; amount: number }>([
-      { $match: { driver: req.account._id, status: "completed" } },
-      {
-        $group: {
-          _id: {
-            $dateToString: {
-              format: "%Y-%m-%d",
-              date: { $arrayElemAt: ["$history.at", -1] },
-              timezone: "Asia/Dhaka",
+  router.get(
+    "/earnings",
+    authenticate,
+    active,
+    only("driver"),
+    async (req, res) => {
+      const series = await Ride.aggregate<{ date: string; amount: number }>([
+        { $match: { driver: req.account._id, status: "completed" } },
+        {
+          $group: {
+            _id: {
+              $dateToString: {
+                format: "%Y-%m-%d",
+                date: { $arrayElemAt: ["$history.at", -1] },
+                timezone: "Asia/Dhaka",
+              },
             },
+            amount: { $sum: "$fare" },
           },
-          amount: { $sum: "$fare" },
         },
-      },
-      { $project: { _id: 0, date: "$_id", amount: 1 } },
-      { $sort: { date: 1 } },
-    ]);
-    const bd = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Dhaka" });
-    const now = Date.now(),
-      day = 86400000;
-    const sumSince = (since: string) =>
-      series
-        .filter((row) => row.date >= since)
-        .reduce((a, b) => a + b.amount, 0);
-    res.json({
-      daily: sumSince(bd.format(now)),
-      weekly: sumSince(bd.format(now - 6 * day)),
-      monthly: sumSince(bd.format(now - 29 * day)),
-      total: sumSince(""),
-      series,
-    });
-  });
+        { $project: { _id: 0, date: "$_id", amount: 1 } },
+        { $sort: { date: 1 } },
+      ]);
+      const bd = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Dhaka" });
+      const now = Date.now(),
+        day = 86400000;
+      const sumSince = (since: string) =>
+        series
+          .filter((row) => row.date >= since)
+          .reduce((a, b) => a + b.amount, 0);
+      res.json({
+        daily: sumSince(bd.format(now)),
+        weekly: sumSince(bd.format(now - 6 * day)),
+        monthly: sumSince(bd.format(now - 29 * day)),
+        total: sumSince(""),
+        series,
+      });
+    },
+  );
 
   router.use("/admin", authenticate, active, only("admin"));
 
@@ -96,14 +109,42 @@ export function reportingRoutes(notify: (...members: string[]) => void) {
       )
       .parse(req.body);
 
-    const user = await User.findById(rid.parse(req.params.id));
+    const user = await User.findById(rid.parse(req.params.id)).select(
+      "+sessionVersion",
+    );
     if (!user) throw new HttpError(404, "Account not found");
     if (user.role === "admin")
       throw new HttpError(403, "Status unavailable for this role");
 
+    if (body.kycStatus !== undefined) {
+      if (user.role !== "driver")
+        throw new HttpError(400, "KYC applies only to driver accounts");
+      if (
+        body.kycStatus === "verified" &&
+        user.kycStatus === "not_submitted"
+      ) {
+        throw new HttpError(
+          400,
+          "Driver has not submitted KYC documents yet",
+        );
+      }
+      user.kycStatus = body.kycStatus;
+      if (body.kycNotes !== undefined) user.kycNotes = body.kycNotes;
+    }
+
     if (body.status !== undefined) {
       if (body.status === "suspended" && user.role !== "driver")
         throw new HttpError(403, "Status unavailable for this role");
+      if (
+        body.status === "active" &&
+        user.role === "driver" &&
+        user.kycStatus === "rejected"
+      ) {
+        throw new HttpError(
+          400,
+          "Verify driver KYC before activating a rejected driver",
+        );
+      }
       if (
         body.status !== "active" &&
         (await Ride.exists({
@@ -113,17 +154,13 @@ export function reportingRoutes(notify: (...members: string[]) => void) {
       )
         throw new HttpError(
           409,
-          "Finish the active ride before changing account status",
+          "Finish or force-cancel the active ride before changing account status",
         );
       user.status = body.status;
-      if (body.status !== "active") user.online = false;
-    }
-
-    if (body.kycStatus !== undefined) {
-      if (user.role !== "driver")
-        throw new HttpError(400, "KYC applies only to driver accounts");
-      user.kycStatus = body.kycStatus;
-      if (body.kycNotes !== undefined) user.kycNotes = body.kycNotes;
+      if (body.status !== "active") {
+        user.online = false;
+        user.sessionVersion = (user.sessionVersion ?? 0) + 1;
+      }
     }
 
     await user.save();
@@ -144,6 +181,41 @@ export function reportingRoutes(notify: (...members: string[]) => void) {
 
     notify(String(user._id));
     res.json(publicUser(user));
+  });
+
+  router.patch("/admin/rides/:id/cancel", async (req, res) => {
+    const rideId = rid.parse(req.params.id);
+    const { reason } = z
+      .object({ reason: z.string().trim().max(200).default("Cancelled by admin") })
+      .strict()
+      .parse(req.body ?? {});
+
+    const ride = await Ride.findOneAndUpdate(
+      { _id: rideId, riderActive: true },
+      {
+        $set: {
+          status: "cancelled",
+          riderActive: false,
+          driverActive: false,
+          cancelledBy: "admin",
+          cancelReason: reason,
+        },
+        $push: { history: { status: "cancelled", at: new Date() } },
+      },
+      { returnDocument: "after" },
+    ).select("-rejectedBy");
+
+    if (!ride) throw new HttpError(409, "No active ride found to cancel");
+
+    await AuditLog.create({
+      actor: req.account._id,
+      action: "ride.force_cancelled",
+      targetUser: ride.rider,
+      details: `ride=${ride._id}, reason="${reason}"`,
+    });
+
+    notify("drivers", String(ride.rider), String(ride.driver ?? ""));
+    res.json(await ride.populate(participants));
   });
 
   router.get("/admin/audit-logs", async (req, res) => {

@@ -6,6 +6,10 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { NearbyDriver } from "./dashboardApi";
 import s from "./dashboard.module.css";
 
+if (typeof window !== "undefined") {
+  maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
+}
+
 interface BookingMapProps {
   pickupCoords?: [number, number];
   destinationCoords?: [number, number];

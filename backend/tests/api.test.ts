@@ -287,14 +287,25 @@ describe("Ride lifecycle, concurrency, earnings & admin", () => {
       .send({ status: "completed" });
     expect(badJump.status).toBe(409);
 
-    // Progress: picked_up -> in_transit -> completed
-    for (const status of ["picked_up", "in_transit", "completed"]) {
+    // Progress: picked_up (requires valid rider OTP) -> in_transit -> completed
+    const rideOtp = created.body.pickupOtp as string;
+    const wrongOtp = await request(app)
+      .patch(`/api/rides/${rideId}/status`)
+      .set("Authorization", `Bearer ${d2Token}`)
+      .send({ status: "picked_up", otp: "0000" });
+    expect(wrongOtp.status).toBe(400);
+
+    for (const payload of [
+      { status: "picked_up", otp: rideOtp },
+      { status: "in_transit" },
+      { status: "completed" },
+    ]) {
       const step = await request(app)
         .patch(`/api/rides/${rideId}/status`)
         .set("Authorization", `Bearer ${d2Token}`)
-        .send({ status });
+        .send(payload);
       expect(step.status).toBe(200);
-      expect(step.body.status).toBe(status);
+      expect(step.body.status).toBe(payload.status);
     }
 
     // Driver 2 earnings should reflect BDT 150
@@ -504,11 +515,16 @@ describe("Two-way ratings & reviews", () => {
     expect(tooEarly.status).toBe(404); // no driver assigned yet
 
     // Complete ride 1
-    for (const status of ["accepted", "picked_up", "in_transit", "completed"]) {
+    for (const payload of [
+      { status: "accepted" },
+      { status: "picked_up", otp: ride1.body.pickupOtp },
+      { status: "in_transit" },
+      { status: "completed" },
+    ]) {
       await request(app)
         .patch(`/api/rides/${ride1.body._id}/status`)
         .set("Authorization", `Bearer ${driverReg.body.token}`)
-        .send({ status });
+        .send(payload);
     }
 
     // Rider rates driver 5 stars
@@ -542,11 +558,16 @@ describe("Two-way ratings & reviews", () => {
       .post("/api/rides")
       .set("Authorization", `Bearer ${riderReg.body.token}`)
       .send({ pickup: "Gulshan", destination: "Uttara" });
-    for (const status of ["accepted", "picked_up", "in_transit", "completed"]) {
+    for (const payload of [
+      { status: "accepted" },
+      { status: "picked_up", otp: ride2.body.pickupOtp },
+      { status: "in_transit" },
+      { status: "completed" },
+    ]) {
       await request(app)
         .patch(`/api/rides/${ride2.body._id}/status`)
         .set("Authorization", `Bearer ${driverReg.body.token}`)
-        .send({ status });
+        .send(payload);
     }
     const r2dSecond = await request(app)
       .post(`/api/rides/${ride2.body._id}/rating`)
@@ -717,5 +738,183 @@ describe("Password reset, Driver KYC & Admin Audit Logs", () => {
     expect(analytics.body.totalUsers).toBe(2);
     expect(analytics.body.pendingDrivers).toBe(0);
     expect(analytics.body.completedRides).toBe(0);
+  });
+});
+
+describe("Security & Dispatch regression fixes (B1-B10)", () => {
+  it("hides OTP & rider phone from incoming offers, matches vehicleType, and enforces GPS freshness", async () => {
+    const adminToken = await createAdminToken();
+    const rider = await registerUser("rider", "sec-r@rido.test", {
+      phone: "+8801711112222",
+    });
+    const carDriver = await registerUser("driver", "car-d@rido.test", {
+      vehicle: "Toyota Axio",
+      vehicleType: "car",
+    });
+    const bikeDriver = await registerUser("driver", "bike-d@rido.test", {
+      vehicle: "Yamaha FZ",
+      vehicleType: "bike",
+    });
+
+    for (const id of [carDriver.body.user._id, bikeDriver.body.user._id]) {
+      await request(app)
+        .patch(`/api/admin/users/${id}`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ status: "active" });
+    }
+    for (const tok of [carDriver.body.token, bikeDriver.body.token]) {
+      await request(app)
+        .patch("/api/me/availability")
+        .set("Authorization", `Bearer ${tok}`)
+        .send({ online: true });
+      await request(app)
+        .patch("/api/me/location")
+        .set("Authorization", `Bearer ${tok}`)
+        .send({ lng: 90.38, lat: 23.757 });
+    }
+
+    // Rider requests a Bike ride
+    const bikeRide = await request(app)
+      .post("/api/rides")
+      .set("Authorization", `Bearer ${rider.body.token}`)
+      .send({
+        pickup: "Dhanmondi 27, Dhaka",
+        destination: "Gulshan 1, Dhaka",
+        pickupCoords: [90.3744, 23.7568],
+        destinationCoords: [90.4168, 23.7807],
+        vehicleType: "bike",
+      });
+    expect(bikeRide.status).toBe(201);
+
+    // Car driver must NOT see bike ride
+    const carIncoming = await request(app)
+      .get("/api/rides/incoming")
+      .set("Authorization", `Bearer ${carDriver.body.token}`);
+    expect(carIncoming.body).toHaveLength(0);
+
+    // Bike driver sees bike ride WITHOUT pickupOtp and WITHOUT rider phone
+    const bikeIncoming = await request(app)
+      .get("/api/rides/incoming")
+      .set("Authorization", `Bearer ${bikeDriver.body.token}`);
+    expect(bikeIncoming.body).toHaveLength(1);
+    expect(bikeIncoming.body[0].pickupOtp).toBeUndefined();
+    expect(bikeIncoming.body[0].rider.phone).toBeUndefined();
+
+    // Stale driver GPS (older than 15 min) excluded from nearby-drivers
+    await User.updateOne(
+      { _id: bikeDriver.body.user._id },
+      { $set: { locationUpdatedAt: new Date(Date.now() - 60 * 60 * 1000) } },
+    );
+    const nearbyBikes = await request(app)
+      .get("/api/rides/nearby-drivers")
+      .query({ lng: 90.3744, lat: 23.7568, vehicleType: "bike" })
+      .set("Authorization", `Bearer ${rider.body.token}`);
+    expect(nearbyBikes.body.count).toBe(0);
+  });
+
+  it("blocks login & revokes sessions for blocked users, protects KYC integrity, and supports admin force-cancel", async () => {
+    const adminToken = await createAdminToken();
+    const rider = await registerUser("rider", "blk-r@rido.test");
+    const driver = await registerUser("driver", "blk-d@rido.test");
+
+    // Admin cannot verify KYC before submission
+    const badVerify = await request(app)
+      .patch(`/api/admin/users/${driver.body.user._id}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ kycStatus: "verified" });
+    expect(badVerify.status).toBe(400);
+
+    // Activate driver, go online, book + accept ride, then admin force-cancels stuck ride
+    await request(app)
+      .patch(`/api/admin/users/${driver.body.user._id}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "active" });
+    await request(app)
+      .patch("/api/me/availability")
+      .set("Authorization", `Bearer ${driver.body.token}`)
+      .send({ online: true });
+
+    const ride = await request(app)
+      .post("/api/rides")
+      .set("Authorization", `Bearer ${rider.body.token}`)
+      .send({ pickup: "Mirpur", destination: "Banani" });
+    await request(app)
+      .patch(`/api/rides/${ride.body._id}/status`)
+      .set("Authorization", `Bearer ${driver.body.token}`)
+      .send({ status: "accepted" });
+
+    const forced = await request(app)
+      .patch(`/api/admin/rides/${ride.body._id}/cancel`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ reason: "Driver unresponsive" });
+    expect(forced.status).toBe(200);
+    expect(forced.body.status).toBe("cancelled");
+    expect(forced.body.cancelledBy).toBe("admin");
+
+    // Active driver editing KYC goes back to pending + offline
+    const kycEdit = await request(app)
+      .patch("/api/me/kyc")
+      .set("Authorization", `Bearer ${driver.body.token}`)
+      .send({
+        vehicle: "New Car",
+        vehiclePlate: "DHAKA-99",
+        licenseNumber: "DL-12345",
+        nidNumber: "1995123456789",
+      });
+    expect(kycEdit.status).toBe(200);
+    expect(kycEdit.body.status).toBe("pending");
+    expect(kycEdit.body.online).toBe(false);
+
+    // Blocking rider revokes existing JWT and blocks new logins
+    await request(app)
+      .patch(`/api/admin/users/${rider.body.user._id}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "blocked" });
+    const oldSession = await request(app)
+      .get("/api/me")
+      .set("Authorization", `Bearer ${rider.body.token}`);
+    expect(oldSession.status).toBe(401);
+
+    const blockedLogin = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "blk-r@rido.test", password: "Password123!" });
+    expect(blockedLogin.status).toBe(403);
+  });
+
+  it("enforces per-rider promo usage cap (WELCOME max 1)", async () => {
+    const adminToken = await createAdminToken();
+    const rider = await registerUser("rider", "promo-r@rido.test");
+    const driver = await registerUser("driver", "promo-d@rido.test");
+    await request(app)
+      .patch(`/api/admin/users/${driver.body.user._id}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "active" });
+    await request(app)
+      .patch("/api/me/availability")
+      .set("Authorization", `Bearer ${driver.body.token}`)
+      .send({ online: true });
+
+    const first = await request(app)
+      .post("/api/rides")
+      .set("Authorization", `Bearer ${rider.body.token}`)
+      .send({ pickup: "A", destination: "B", promoCode: "WELCOME" });
+    expect(first.status).toBe(201);
+    for (const payload of [
+      { status: "accepted" },
+      { status: "picked_up", otp: first.body.pickupOtp },
+      { status: "in_transit" },
+      { status: "completed" },
+    ]) {
+      await request(app)
+        .patch(`/api/rides/${first.body._id}/status`)
+        .set("Authorization", `Bearer ${driver.body.token}`)
+        .send(payload);
+    }
+
+    const second = await request(app)
+      .post("/api/rides")
+      .set("Authorization", `Bearer ${rider.body.token}`)
+      .send({ pickup: "C", destination: "D", promoCode: "WELCOME" });
+    expect(second.status).toBe(400);
   });
 });

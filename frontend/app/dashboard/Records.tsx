@@ -16,6 +16,8 @@ export function History({ admin = false }: { admin?: boolean }) {
   const [filters, setFilters] = useState<Record<string, string>>({}),
     [page, setPage] = useState(1);
   const q = dash.useTripsQuery({ ...filters, page });
+  const [forceCancel, cancelling] = dash.useAdminForceCancelMutation();
+  const adminFb = useFeedback();
   function exportCsv() {
     const items = q.currentData?.items ?? [];
     if (items.length === 0) return;
@@ -137,6 +139,7 @@ export function History({ admin = false }: { admin?: boolean }) {
             {q.currentData.total} {q.currentData.total === 1 ? "ride" : "rides"}{" "}
             found
           </p>
+          {admin && adminFb.notice}
           {q.currentData.items.length === 0 ? (
             <div className={s.emptyState}>
               <strong>No trips match your filters</strong>
@@ -145,7 +148,32 @@ export function History({ admin = false }: { admin?: boolean }) {
           ) : (
             <div className={s.results}>
               {q.currentData.items.map((ride) => (
-                <RideCard key={ride._id} ride={ride} />
+                <div key={ride._id} style={{ display: "grid", gap: "0.4rem" }}>
+                  <RideCard ride={ride} />
+                  {admin &&
+                    ride.status !== "completed" &&
+                    ride.status !== "cancelled" && (
+                      <div className={s.actions}>
+                        <button
+                          type="button"
+                          className={s.subtle}
+                          disabled={cancelling.isLoading}
+                          onClick={() =>
+                            adminFb.act(
+                              () =>
+                                forceCancel({
+                                  id: ride._id,
+                                  reason: "Force-cancelled by admin",
+                                }).unwrap(),
+                              "Active ride force-cancelled.",
+                            )
+                          }
+                        >
+                          Force-cancel stuck ride
+                        </button>
+                      </div>
+                    )}
+                </div>
               ))}
             </div>
           )}

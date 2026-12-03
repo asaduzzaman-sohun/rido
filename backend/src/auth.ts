@@ -34,6 +34,7 @@ export function publicUser(user: Account) {
     online,
     phone,
     vehicle,
+    vehicleType,
     vehiclePlate,
     licenseNumber,
     nidNumber,
@@ -54,6 +55,7 @@ export function publicUser(user: Account) {
     online,
     phone,
     vehicle,
+    vehicleType: vehicleType ?? "car",
     vehiclePlate: vehiclePlate ?? "",
     licenseNumber: licenseNumber ?? "",
     nidNumber: nidNumber ?? "",
@@ -122,7 +124,28 @@ export const password = z
 export const email = z.string().trim().email().max(254).toLowerCase();
 export const shortText = z.string().trim().min(1).max(200);
 export const pageNumber = z.coerce.number().int().min(1).max(100000).default(1);
-export const phone = z.string().trim().max(40);
+export const phone = z
+  .string()
+  .trim()
+  .max(40)
+  .refine(
+    (v) => v === "" || /^[+]?[\d\s\-()]{7,20}$/.test(v),
+    "Enter a valid phone number",
+  );
+export const nidNumber = z
+  .string()
+  .trim()
+  .regex(/^\d{10,17}$/, "NID must be 10 to 17 digits");
+export const licenseNumber = z
+  .string()
+  .trim()
+  .min(5, "License number must be at least 5 characters")
+  .max(60);
+export const vehiclePlate = z
+  .string()
+  .trim()
+  .min(3, "Vehicle plate must be at least 3 characters")
+  .max(40);
 export function escapeSearch(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

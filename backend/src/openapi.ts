@@ -197,7 +197,36 @@ export const openApiSpec = {
             },
           },
           "401": { description: "Invalid credentials" },
+          "403": { description: "Account is blocked" },
           "429": { description: "Rate limit exceeded" },
+        },
+      },
+    },
+    "/auth/forgot-password": {
+      post: {
+        tags: ["Auth"],
+        summary: "Request a 15-minute password reset code",
+        responses: { "200": { description: "Reset code dispatched" } },
+      },
+    },
+    "/auth/reset-password": {
+      post: {
+        tags: ["Auth"],
+        summary: "Reset password with code and invalidate earlier tokens",
+        responses: {
+          "200": { description: "Password reset successful" },
+          "400": { description: "Invalid or expired code" },
+        },
+      },
+    },
+    "/me/kyc": {
+      patch: {
+        tags: ["Account"],
+        summary: "Submit or update driver KYC documents (vehicle, plate, license, NID)",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": { description: "KYC submitted for admin review" },
+          "403": { description: "Blocked or non-driver" },
         },
       },
     },
@@ -417,6 +446,42 @@ export const openApiSpec = {
           "200": { description: "Updated user" },
           "409": { description: "User has an active ride" },
         },
+      },
+    },
+    "/rides/{id}/pay": {
+      post: {
+        tags: ["Rides"],
+        summary: "Confirm sandbox payment for a completed ride",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string" } },
+        ],
+        responses: {
+          "200": { description: "Payment recorded" },
+          "409": { description: "Ride not completed or already paid" },
+        },
+      },
+    },
+    "/admin/rides/{id}/cancel": {
+      patch: {
+        tags: ["Admin"],
+        summary: "Admin force-cancel an active stuck ride with audit trail",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string" } },
+        ],
+        responses: {
+          "200": { description: "Ride force-cancelled" },
+          "409": { description: "No active ride found" },
+        },
+      },
+    },
+    "/admin/audit-logs": {
+      get: {
+        tags: ["Admin"],
+        summary: "Paginated admin action audit log",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "Audit log page" } },
       },
     },
     "/admin/analytics": {

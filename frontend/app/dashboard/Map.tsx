@@ -5,6 +5,10 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { type Ride } from "./dashboardApi";
 import s from "./dashboard.module.css";
 
+if (typeof window !== "undefined") {
+  maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
+}
+
 const ROUTE_SOURCE = "active-ride-route";
 const ROUTE_LAYER = "active-ride-route-line";
 

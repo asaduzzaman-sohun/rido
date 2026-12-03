@@ -1,24 +1,31 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { DM_Sans, Instrument_Serif } from "next/font/google";
+import { IBM_Plex_Sans, Newsreader, Noto_Sans_Bengali } from "next/font/google";
 import "./globals.css";
 import StoreProvider from "@/lib/StoreProvider";
 import { UiProvider } from "@/lib/UiContext";
 import SiteShell from "@/components/SiteShell";
 import PwaRegister from "@/components/PwaRegister";
 
-const dmSans = DM_Sans({
+const plexSans = IBM_Plex_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
   display: "swap",
 });
 
-const instrumentSerif = Instrument_Serif({
+const newsreader = Newsreader({
   subsets: ["latin"],
-  weight: ["400"],
+  weight: ["400", "500", "600"],
   style: ["normal", "italic"],
   variable: "--font-serif",
+  display: "swap",
+});
+
+const notoBengali = Noto_Sans_Bengali({
+  subsets: ["bengali"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-bn",
   display: "swap",
 });
 
@@ -39,7 +46,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${dmSans.variable} ${instrumentSerif.variable}`}
+      className={`${plexSans.variable} ${newsreader.variable} ${notoBengali.variable}`}
       suppressHydrationWarning
     >
       <body>

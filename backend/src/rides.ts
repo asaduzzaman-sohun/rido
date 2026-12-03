@@ -16,6 +16,7 @@ import {
   User,
   rideStates,
   participants,
+  openOfferParticipants,
   vehicleTypes,
   type VehicleType,
 } from "./models";
@@ -55,11 +56,17 @@ const VEHICLE_RATES: Record<
 
 const PROMOS: Record<
   string,
-  { kind: "percent" | "flat"; value: number; maxDiscount?: number; minFare?: number }
+  {
+    kind: "percent" | "flat";
+    value: number;
+    maxDiscount?: number;
+    minFare?: number;
+    maxUsesPerRider: number;
+  }
 > = {
-  DHAKA20: { kind: "percent", value: 20, maxDiscount: 80 },
-  RIDO50: { kind: "flat", value: 50, minFare: 120 },
-  WELCOME: { kind: "percent", value: 15, maxDiscount: 60 },
+  DHAKA20: { kind: "percent", value: 20, maxDiscount: 80, maxUsesPerRider: 3 },
+  RIDO50: { kind: "flat", value: 50, minFare: 120, maxUsesPerRider: 2 },
+  WELCOME: { kind: "percent", value: 15, maxDiscount: 60, maxUsesPerRider: 1 },
 };
 
 export function haversineKm(a: [number, number], b: [number, number]): number {
@@ -94,7 +101,10 @@ function quoteDetails(data: z.infer<typeof trip>) {
   if (normalizedPromo) {
     const promo = PROMOS[normalizedPromo];
     if (!promo) {
-      throw new HttpError(400, "Invalid promo code. Try DHAKA20, RIDO50, or WELCOME.");
+      throw new HttpError(
+        400,
+        "Invalid promo code. Try DHAKA20, RIDO50, or WELCOME.",
+      );
     }
     if (promo.minFare && baseFare < promo.minFare) {
       throw new HttpError(
@@ -129,6 +139,19 @@ function scope(user: Account) {
   return {};
 }
 
+function sanitizeForRole(ride: unknown, role: string) {
+  if (!ride) return ride;
+  const obj =
+    typeof (ride as { toObject?: () => Record<string, unknown> }).toObject ===
+    "function"
+      ? (ride as { toObject: () => Record<string, unknown> }).toObject()
+      : { ...(ride as Record<string, unknown>) };
+  if (role === "driver") {
+    delete obj.pickupOtp;
+  }
+  return obj;
+}
+
 const id = z.string().regex(/^[0-9a-f]{24}$/i, "Invalid record ID");
 export const rid = id;
 const date = z
@@ -138,8 +161,11 @@ const date = z
 async function findNearbyAvailableDrivers(
   coords: [number, number],
   radiusKm: number,
+  vehicleType?: VehicleType,
   limit = 20,
 ) {
+  const maxAgeMin = Number(process.env.DRIVER_LOCATION_MAX_AGE_MINUTES ?? 15);
+  const freshSince = new Date(Date.now() - maxAgeMin * 60 * 1000);
   const busyDriverIds = await Ride.distinct("driver", {
     driverActive: true,
     driver: { $ne: null },
@@ -148,6 +174,7 @@ async function findNearbyAvailableDrivers(
     _id: unknown;
     name: string;
     vehicle: string;
+    vehicleType?: VehicleType;
     ratingAvg?: number;
     ratingCount?: number;
     location?: { coordinates?: [number, number] };
@@ -163,6 +190,8 @@ async function findNearbyAvailableDrivers(
           role: "driver",
           status: "active",
           online: true,
+          locationUpdatedAt: { $gte: freshSince },
+          ...(vehicleType ? { vehicleType } : {}),
           _id: { $nin: busyDriverIds },
         },
       },
@@ -172,6 +201,7 @@ async function findNearbyAvailableDrivers(
       $project: {
         name: 1,
         vehicle: 1,
+        vehicleType: 1,
         ratingAvg: 1,
         ratingCount: 1,
         location: 1,
@@ -187,6 +217,7 @@ async function findNearbyAvailableDrivers(
       _id: String(d._id),
       name: d.name,
       vehicle: d.vehicle,
+      vehicleType: d.vehicleType ?? "car",
       ratingAvg: d.ratingAvg ?? 0,
       ratingCount: d.ratingCount ?? 0,
       distanceKm,
@@ -210,11 +241,13 @@ export function rideRoutes(notify: (...members: string[]) => void) {
         lng: z.coerce.number().min(-180).max(180),
         lat: z.coerce.number().min(-90).max(90),
         radiusKm: z.coerce.number().min(0.5).max(50).default(10),
+        vehicleType: z.enum(vehicleTypes).optional(),
       })
       .parse(req.query);
     const drivers = await findNearbyAvailableDrivers(
       [q.lng, q.lat],
       q.radiusKm,
+      q.vehicleType,
     );
     res.json({ count: drivers.length, radiusKm: q.radiusKm, drivers });
   });
@@ -222,6 +255,22 @@ export function rideRoutes(notify: (...members: string[]) => void) {
   router.post("/", only("rider"), async (req, res) => {
     const data = trip.parse(req.body);
     const pricing = quoteDetails(data);
+
+    if (pricing.promoCode) {
+      const rule = PROMOS[pricing.promoCode];
+      const used = await Ride.countDocuments({
+        rider: req.account._id,
+        promoCode: pricing.promoCode,
+        status: { $ne: "cancelled" },
+      });
+      if (used >= rule.maxUsesPerRider) {
+        throw new HttpError(
+          400,
+          `Promo ${pricing.promoCode} usage limit (${rule.maxUsesPerRider}) reached`,
+        );
+      }
+    }
+
     const pickupOtp = String(crypto.randomInt(1000, 10000));
     const ride = await Ride.create({
       ...data,
@@ -236,18 +285,19 @@ export function rideRoutes(notify: (...members: string[]) => void) {
       discount: pricing.discount,
       fare: pricing.fare,
       pickupOtp,
+      paymentStatus: "pending",
       status: "requested",
       riderActive: true,
       driverActive: false,
       history: [{ status: "requested", at: new Date() }],
     });
     if (data.pickupCoords) {
-      const nearby = await findNearbyAvailableDrivers(data.pickupCoords, 10);
-      notify(
-        ...nearby.map((d) => d._id),
-        "drivers",
-        String(req.account._id),
+      const nearby = await findNearbyAvailableDrivers(
+        data.pickupCoords,
+        10,
+        pricing.vehicleType,
       );
+      notify(...nearby.map((d) => d._id), "drivers", String(req.account._id));
     } else {
       notify("drivers", String(req.account._id));
     }
@@ -268,14 +318,16 @@ export function rideRoutes(notify: (...members: string[]) => void) {
       return;
     }
 
+    const driverTier = req.account.vehicleType ?? "car";
     const rides = await Ride.find({
       status: "requested",
+      vehicleType: driverTier,
       rejectedBy: { $ne: req.account._id },
     })
-      .select("-rejectedBy")
+      .select("-rejectedBy -pickupOtp")
       .sort({ createdAt: 1 })
       .limit(100)
-      .populate(participants);
+      .populate(openOfferParticipants);
 
     const driverCoords = req.account.location?.coordinates;
     if (!driverCoords || driverCoords.length !== 2) {
@@ -323,11 +375,10 @@ export function rideRoutes(notify: (...members: string[]) => void) {
   });
 
   router.get("/active", only("rider", "driver"), async (req, res) => {
-    res.json(
-      await Ride.findOne({ ...scope(req.account), riderActive: true })
-        .select("-rejectedBy")
-        .populate(participants),
-    );
+    const ride = await Ride.findOne({ ...scope(req.account), riderActive: true })
+      .select("-rejectedBy")
+      .populate(participants);
+    res.json(sanitizeForRole(ride, req.account.role));
   });
 
   router.get("/", async (req, res) => {
@@ -375,7 +426,12 @@ export function rideRoutes(notify: (...members: string[]) => void) {
         .populate(participants),
       Ride.countDocuments(filter),
     ]);
-    res.json({ items, total, page: q.page, pages: Math.ceil(total / 10) });
+    res.json({
+      items: items.map((r) => sanitizeForRole(r, req.account.role)),
+      total,
+      page: q.page,
+      pages: Math.ceil(total / 10),
+    });
   });
 
   router.get("/:id", async (req, res) => {
@@ -386,7 +442,7 @@ export function rideRoutes(notify: (...members: string[]) => void) {
       .select("-rejectedBy")
       .populate(participants);
     if (!ride) throw new HttpError(404, "Ride not found");
-    res.json(ride);
+    res.json(sanitizeForRole(ride, req.account.role));
   });
 
   router.patch("/:id/location", only("driver"), async (req, res) => {
@@ -417,6 +473,32 @@ export function rideRoutes(notify: (...members: string[]) => void) {
       },
     );
     notify(String(ride.rider), String(req.account._id));
+    res.json(sanitizeForRole(await ride.populate(participants), "driver"));
+  });
+
+  router.post("/:id/pay", only("rider"), async (req, res) => {
+    const rideId = id.parse(req.params.id);
+    const ride = await Ride.findOneAndUpdate(
+      {
+        _id: rideId,
+        rider: req.account._id,
+        status: "completed",
+        paymentStatus: "pending",
+      },
+      { $set: { paymentStatus: "paid" } },
+      { returnDocument: "after" },
+    ).select("-rejectedBy");
+    if (!ride) {
+      const existing = await Ride.findOne({
+        _id: rideId,
+        rider: req.account._id,
+      }).select("status paymentStatus");
+      if (!existing) throw new HttpError(404, "Ride not found");
+      if (existing.status !== "completed")
+        throw new HttpError(409, "Only completed rides can be paid");
+      throw new HttpError(409, "Ride is already paid");
+    }
+    notify(String(ride.rider), String(ride.driver ?? ""));
     res.json(await ride.populate(participants));
   });
 
@@ -476,12 +558,14 @@ export function rideRoutes(notify: (...members: string[]) => void) {
     }
 
     notify(String(ride.rider), String(ride.driver ?? ""));
-    res.status(201).json(await ride.populate(participants));
+    res
+      .status(201)
+      .json(sanitizeForRole(await ride.populate(participants), req.account.role));
   });
 
   router.patch("/:id/status", only("rider", "driver"), async (req, res) => {
     const rideId = id.parse(req.params.id);
-    const { status } = z
+    const { status, otp, reason } = z
       .object({
         status: z.enum([
           "accepted",
@@ -491,6 +575,8 @@ export function rideRoutes(notify: (...members: string[]) => void) {
           "cancelled",
           "rejected",
         ]),
+        otp: z.string().trim().regex(/^\d{4}$/, "OTP must be 4 digits").optional(),
+        reason: z.string().trim().max(200).optional(),
       })
       .strict()
       .parse(req.body);
@@ -503,6 +589,7 @@ export function rideRoutes(notify: (...members: string[]) => void) {
         throw new HttpError(403, "Go online as an approved driver to respond");
       Object.assign(filter, {
         status: "requested",
+        vehicleType: user.vehicleType ?? "car",
         rejectedBy: { $ne: user._id },
       });
       if (status === "rejected") {
@@ -510,10 +597,10 @@ export function rideRoutes(notify: (...members: string[]) => void) {
           filter,
           { $addToSet: { rejectedBy: user._id } },
           { returnDocument: "after" },
-        ).select("-rejectedBy");
+        ).select("-rejectedBy -pickupOtp");
         if (!ride) throw new HttpError(409, "Request already handled");
         notify(String(user._id));
-        res.json(await ride.populate(participants));
+        res.json(await ride.populate(openOfferParticipants));
         return;
       }
       Object.assign(values, { driver: user._id, driverActive: true });
@@ -522,11 +609,28 @@ export function rideRoutes(notify: (...members: string[]) => void) {
         filter,
         driver
           ? { driver: user._id, status: "accepted" }
-          : { rider: user._id, status: "requested" },
+          : { rider: user._id, status: { $in: ["requested", "accepted"] } },
       );
-      Object.assign(values, { riderActive: false, driverActive: false });
+      Object.assign(values, {
+        riderActive: false,
+        driverActive: false,
+        cancelledBy: driver ? "driver" : "rider",
+        ...(reason ? { cancelReason: reason } : {}),
+      });
     } else {
       if (!driver) throw new HttpError(403, "Assigned driver required");
+      if (status === "picked_up") {
+        if (!otp) throw new HttpError(400, "Enter the rider's 4-digit pickup OTP");
+        const check = await Ride.findOne({
+          _id: rideId,
+          driver: user._id,
+          status: "accepted",
+        }).select("pickupOtp");
+        if (!check)
+          throw new HttpError(409, "Ride is no longer available for this action");
+        if (check.pickupOtp && check.pickupOtp !== otp)
+          throw new HttpError(400, "Invalid pickup OTP");
+      }
       Object.assign(filter, {
         driver: user._id,
         status: {
@@ -535,8 +639,13 @@ export function rideRoutes(notify: (...members: string[]) => void) {
           completed: "in_transit",
         }[status],
       });
-      if (status === "completed")
-        Object.assign(values, { riderActive: false, driverActive: false });
+      if (status === "completed") {
+        Object.assign(values, {
+          riderActive: false,
+          driverActive: false,
+          paymentStatus: "paid",
+        });
+      }
     }
     const ride = await Ride.findOneAndUpdate(
       filter,
@@ -546,7 +655,7 @@ export function rideRoutes(notify: (...members: string[]) => void) {
     if (!ride)
       throw new HttpError(409, "Ride is no longer available for this action");
     notify("drivers", String(ride.rider), String(ride.driver ?? ""));
-    res.json(await ride.populate(participants));
+    res.json(sanitizeForRole(await ride.populate(participants), user.role));
   });
   return router;
 }

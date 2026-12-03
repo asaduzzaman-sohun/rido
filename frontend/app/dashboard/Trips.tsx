@@ -692,6 +692,7 @@ function RideStepper({ status }: { status: Status }) {
 
 function ActiveTrip({ ride, user }: { ride: Ride; user: User }) {
   const [update, state] = dash.useTransitionMutation();
+  const [otpInput, setOtpInput] = useState("");
   const { act, notice } = useFeedback();
   const next: Partial<Record<Status, [Status, string]>> = {
     accepted: ["picked_up", "Confirm pickup"],
@@ -699,13 +700,17 @@ function ActiveTrip({ ride, user }: { ride: Ride; user: User }) {
     in_transit: ["completed", "Complete trip"],
   };
   const step = next[ride.status];
-  const change = (status: Status) =>
-    act(() => update({ id: ride._id, status }).unwrap(), "Ride updated.");
+  const change = (status: Status, otp?: string) =>
+    act(
+      () => update({ id: ride._id, status, ...(otp ? { otp } : {}) }).unwrap(),
+      "Ride updated.",
+    );
   return (
     <section className={s.card}>
       <div className={s.split}>
         <h2>Your active ride</h2>
-        {ride.pickupOtp &&
+        {user.role === "rider" &&
+          ride.pickupOtp &&
           (ride.status === "requested" || ride.status === "accepted") && (
             <span className={s.otpBadge}>Pickup OTP · {ride.pickupOtp}</span>
           )}
@@ -741,9 +746,29 @@ function ActiveTrip({ ride, user }: { ride: Ride; user: User }) {
       ) : null}
       <div className={s.actions}>
         {user.role === "driver" && step && (
-          <button disabled={state.isLoading} onClick={() => change(step[0])}>
-            {step[1]}
-          </button>
+          step[0] === "picked_up" ? (
+            <div className={s.otpRow}>
+              <input
+                className={s.otpInput}
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="4-digit OTP"
+                aria-label="Rider 4-digit pickup OTP"
+                value={otpInput}
+                onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
+              />
+              <button
+                disabled={state.isLoading || otpInput.length !== 4}
+                onClick={() => change("picked_up", otpInput)}
+              >
+                {step[1]}
+              </button>
+            </div>
+          ) : (
+            <button disabled={state.isLoading} onClick={() => change(step[0])}>
+              {step[1]}
+            </button>
+          )
         )}
         {user.role === "driver" &&
           (ride.status === "accepted" ||
@@ -766,7 +791,8 @@ function ActiveTrip({ ride, user }: { ride: Ride; user: User }) {
               </a>
             );
           })()}
-        {((user.role === "rider" && ride.status === "requested") ||
+        {((user.role === "rider" &&
+          (ride.status === "requested" || ride.status === "accepted")) ||
           (user.role === "driver" && ride.status === "accepted")) && (
           <button
             disabled={state.isLoading}

@@ -38,7 +38,14 @@ export default function Profile({ user }: { user: User }) {
                   phone: val("phone"),
                   emergencyContact: val("emergencyContact"),
                   ...(user.role === "driver"
-                    ? { vehicle: val("vehicle") }
+                    ? {
+                        vehicle: val("vehicle"),
+                        vehicleType: val("vehicleType") as
+                          | "bike"
+                          | "cng"
+                          | "car"
+                          | "premier",
+                      }
                     : {}),
                 }).unwrap(),
               "Profile saved.",
@@ -57,13 +64,23 @@ export default function Profile({ user }: { user: User }) {
             <input type="tel" name="phone" defaultValue={user.phone} />
           </Field>
           {user.role === "driver" && (
-            <Field name="Vehicle details">
-              <input
-                name="vehicle"
-                defaultValue={user.vehicle}
-                maxLength={150}
-              />
-            </Field>
+            <>
+              <Field name="Vehicle details">
+                <input
+                  name="vehicle"
+                  defaultValue={user.vehicle}
+                  maxLength={150}
+                />
+              </Field>
+              <Field name="Vehicle tier (for ride matching)">
+                <select name="vehicleType" defaultValue={user.vehicleType ?? "car"}>
+                  <option value="bike">Rido Bike</option>
+                  <option value="cng">Rido CNG</option>
+                  <option value="car">Rido Car</option>
+                  <option value="premier">Rido Premier</option>
+                </select>
+              </Field>
+            </>
           )}
           <Field name="Emergency contact number">
             <input

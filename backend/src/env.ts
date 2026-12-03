@@ -22,6 +22,12 @@ const envSchema = z
       .default(15 * 60 * 1000),
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(200),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+    ALLOW_DEV_RESET_TOKEN: z.string().optional(),
+    DRIVER_LOCATION_MAX_AGE_MINUTES: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(15),
   })
   .superRefine((val, ctx) => {
     if (val.NODE_ENV !== "test" && !val.MONGODB_URI) {

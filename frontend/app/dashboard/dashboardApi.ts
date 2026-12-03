@@ -33,6 +33,7 @@ export interface User {
   status: AccountStatus;
   phone: string;
   vehicle: string;
+  vehicleType?: VehicleType;
   vehiclePlate?: string;
   licenseNumber?: string;
   nidNumber?: string;
@@ -117,7 +118,12 @@ export const dash = tagged.injectEndpoints({
     }),
     profile: b.mutation<
       User,
-      Partial<Pick<User, "name" | "phone" | "vehicle" | "emergencyContact">>
+      Partial<
+        Pick<
+          User,
+          "name" | "phone" | "vehicle" | "vehicleType" | "emergencyContact"
+        >
+      >
     >({
       query: (body) => ({ url: "/me", method: "PATCH", body }),
       invalidatesTags: ["Account"],
@@ -206,13 +212,24 @@ export const dash = tagged.injectEndpoints({
       query: (id) => "/rides/" + id,
       providesTags: ["Trips"],
     }),
-    transition: b.mutation<Ride, { id: string; status: Status | "rejected" }>({
-      query: ({ id, status }) => ({
+    transition: b.mutation<
+      Ride,
+      { id: string; status: Status | "rejected"; otp?: string; reason?: string }
+    >({
+      query: ({ id, ...body }) => ({
         url: "/rides/" + id + "/status",
         method: "PATCH",
-        body: { status },
+        body,
       }),
       invalidatesTags: ["Trips"],
+    }),
+    adminForceCancel: b.mutation<Ride, { id: string; reason?: string }>({
+      query: ({ id, reason }) => ({
+        url: "/admin/rides/" + id + "/cancel",
+        method: "PATCH",
+        body: { reason: reason || "Cancelled by admin" },
+      }),
+      invalidatesTags: ["Trips", "Members"],
     }),
     location: b.mutation<Ride, { id: string; lng: number; lat: number }>({
       query: ({ id, ...body }) => ({

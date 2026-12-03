@@ -3,12 +3,15 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { rateLimit } from "express-rate-limit";
-import { Ride, User } from "./models";
+import { sendPasswordResetEmail } from "./mailer";
+import { Ride, User, vehicleTypes } from "./models";
 import {
   HttpError,
   active,
   authenticate,
   email,
+  licenseNumber,
+  nidNumber,
   only,
   pageNumber,
   password,
@@ -16,6 +19,7 @@ import {
   publicUser,
   session,
   shortText,
+  vehiclePlate,
 } from "./auth";
 
 export interface AccountsRouterOptions {
@@ -56,9 +60,10 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
         role: z.enum(["rider", "driver"]),
         phone: phone.optional(),
         vehicle: shortText.optional(),
-        vehiclePlate: z.string().trim().max(40).optional(),
-        licenseNumber: z.string().trim().max(60).optional(),
-        nidNumber: z.string().trim().max(40).optional(),
+        vehicleType: z.enum(vehicleTypes).optional(),
+        vehiclePlate: vehiclePlate.optional(),
+        licenseNumber: licenseNumber.optional(),
+        nidNumber: nidNumber.optional(),
       })
       .strict()
       .parse(req.body);
@@ -68,6 +73,7 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
       Boolean(data.licenseNumber || data.nidNumber || data.vehiclePlate);
     const user = await User.create({
       ...details,
+      vehicleType: data.vehicleType ?? "car",
       passwordHash: await bcrypt.hash(plain, 12),
       status: data.role === "driver" ? "pending" : "active",
       kycStatus: hasKyc ? "submitted" : "not_submitted",
@@ -85,6 +91,8 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
     );
     if (!user || !(await bcrypt.compare(data.password, user.passwordHash)))
       throw new HttpError(401, "Invalid email or password");
+    if (user.status === "blocked")
+      throw new HttpError(403, "Account is blocked");
     res.json(session(user));
   });
 
@@ -92,7 +100,7 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
     const { email: targetEmail } = z.object({ email }).strict().parse(req.body);
     const user = await User.findOne({ email: targetEmail });
     let devResetToken: string | undefined;
-    if (user) {
+    if (user && user.status !== "blocked") {
       const rawToken = crypto.randomBytes(4).toString("hex").toUpperCase();
       const tokenHash = crypto
         .createHash("sha256")
@@ -107,7 +115,16 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
           },
         },
       );
-      if (process.env.NODE_ENV !== "production") {
+      await sendPasswordResetEmail({
+        to: user.email,
+        name: user.name,
+        token: rawToken,
+        expiresMinutes: 15,
+      });
+      if (
+        process.env.NODE_ENV === "test" ||
+        process.env.ALLOW_DEV_RESET_TOKEN === "true"
+      ) {
         devResetToken = rawToken;
       }
     }
@@ -139,7 +156,7 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
       resetTokenExpiresAt: { $gt: new Date() },
     }).select("+sessionVersion");
 
-    if (!user) {
+    if (!user || user.status === "blocked") {
       throw new HttpError(400, "Reset code is invalid or expired");
     }
 
@@ -161,15 +178,31 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
   });
 
   accounts.patch("/me/kyc", only("driver"), async (req, res) => {
+    if (req.account.status === "blocked") {
+      throw new HttpError(403, "Account is blocked");
+    }
     const data = z
       .object({
         vehicle: shortText,
-        vehiclePlate: z.string().trim().min(2).max(40),
-        licenseNumber: z.string().trim().min(4).max(60),
-        nidNumber: z.string().trim().min(6).max(40),
+        vehicleType: z.enum(vehicleTypes).optional(),
+        vehiclePlate,
+        licenseNumber,
+        nidNumber,
       })
       .strict()
       .parse(req.body);
+
+    const needsReapproval = req.account.status === "active";
+    if (
+      needsReapproval &&
+      (await Ride.exists({ driver: req.account._id, driverActive: true }))
+    ) {
+      throw new HttpError(
+        409,
+        "Finish your active ride before updating KYC documents",
+      );
+    }
+
     const user = await User.findByIdAndUpdate(
       req.account._id,
       {
@@ -177,6 +210,7 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
           ...data,
           kycStatus: "submitted",
           kycNotes: "",
+          ...(needsReapproval ? { status: "pending", online: false } : {}),
         },
       },
       { returnDocument: "after" },
@@ -190,16 +224,20 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
         name: shortText.optional(),
         phone: phone.optional(),
         vehicle: z.string().trim().max(200).optional(),
+        vehicleType: z.enum(vehicleTypes).optional(),
         emergencyContact: phone.optional(),
       })
       .strict()
       .parse(req.body);
-    if (data.vehicle !== undefined && req.account.role !== "driver")
+    if (
+      (data.vehicle !== undefined || data.vehicleType !== undefined) &&
+      req.account.role !== "driver"
+    )
       throw new HttpError(400, "Only drivers have vehicle details");
     const user = await User.findByIdAndUpdate(
       req.account._id,
       { $set: data },
-      { new: true },
+      { returnDocument: "after" },
     ).orFail();
     res.json(publicUser(user));
   });
@@ -239,7 +277,7 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
         $set: { passwordHash: await bcrypt.hash(data.newPassword, 12) },
         $inc: { sessionVersion: 1 },
       },
-      { new: true },
+      { returnDocument: "after" },
     ).select("+sessionVersion");
     if (!updated) throw new HttpError(409, "Password has changed. Sign in again");
     res.json(session(updated));
@@ -278,7 +316,7 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
     res.json(publicUser(user));
   });
 
-  accounts.get("/users/:id/reviews", authenticate, async (req, res) => {
+  accounts.get("/users/:id/reviews", authenticate, active, async (req, res) => {
     const targetId = z
       .string()
       .regex(/^[0-9a-f]{24}$/i, "Invalid record ID")
@@ -286,6 +324,14 @@ export function createAccountsRouter(options: AccountsRouterOptions = {}) {
     const { page } = z.object({ page: pageNumber }).parse(req.query);
     const target = await User.findById(targetId);
     if (!target) throw new HttpError(404, "Account not found");
+
+    if (
+      target.role !== "driver" &&
+      req.account.role !== "admin" &&
+      String(req.account._id) !== String(target._id)
+    ) {
+      throw new HttpError(403, "Rider reviews are private");
+    }
 
     const isDriver = target.role === "driver";
     const filter: Record<string, unknown> = isDriver
