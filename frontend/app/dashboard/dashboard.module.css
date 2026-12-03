@@ -1,9 +1,9 @@
-/* Dashboard Modern Botanical Editorial Styles — Forest & Lime + Rounded Corners */
+/* Dashboard 12-Col Aligned Styles — Deep Navy Ink, Neutral Paper, Amber Action */
 .shell {
-  width: min(1220px, calc(100% - 3rem));
-  margin: 0 auto;
-  padding: 40px 0 76px;
-  color: var(--rd-ink, #17332a);
+  width: 100%;
+  margin: 0;
+  padding: 32px 0 72px;
+  color: var(--rd-ink, #1c2d38);
   min-height: 74vh;
 }
 .shell h1,
@@ -56,12 +56,12 @@
   cursor: pointer;
 }
 .shell button {
-  background: var(--rd-primary, #116346);
-  color: var(--rd-primary-ink, #ffffff);
+  background: var(--rd-accent, #f5b342);
+  color: var(--rd-accent-ink, #10202b);
   border: 1px solid transparent;
-  border-radius: 10px;
-  padding: 0.65rem 1.08rem;
-  font-weight: 650;
+  border-radius: 8px;
+  padding: 0.65rem 1.05rem;
+  font-weight: 700;
 }
 .shell button:hover:not(:disabled) {
   filter: brightness(1.07);
@@ -485,7 +485,7 @@
 }
 .bookingStudio {
   display: grid;
-  grid-template-columns: minmax(320px, 1fr) minmax(320px, 1.15fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   gap: 1.25rem;
   align-items: start;
 }
@@ -605,12 +605,29 @@
   align-items: center;
   gap: 0.45rem;
   padding: 0.5rem 0.9rem;
-  border-radius: 10px;
-  background: #113b30;
-  color: #d9f262;
+  border-radius: 8px;
+  background: #10202b;
+  color: #f5b342;
   font-weight: 700;
   letter-spacing: 0.08em;
   width: fit-content;
+}
+.nextBanner {
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: var(--rd-surface, #f1f2ee);
+  border: 1px solid var(--rd-edge, #ced6da);
+  border-left: 4px solid var(--rd-accent, #f5b342);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.fieldError {
+  color: var(--rd-danger, #b43428);
+  font-size: 0.83rem;
+  font-weight: 600;
 }
 .otpRow {
   display: flex;

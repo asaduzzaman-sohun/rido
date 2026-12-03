@@ -512,35 +512,129 @@ export function Earnings() {
 }
 export function Analytics() {
   const q = dash.useAnalyticsQuery();
+  const pendingDrivers = dash.usePeopleQuery({
+    role: "driver",
+    status: "pending",
+    page: 1,
+  });
+  const openRides = dash.useTripsQuery({ status: "requested", page: 1 });
+  const [moderate, modState] = dash.useModerateMutation();
+  const [forceCancel, cancelState] = dash.useAdminForceCancelMutation();
+  const fb = useFeedback();
   const v = q.data;
+  const pendingList = pendingDrivers.data?.items ?? [];
+  const openList = openRides.data?.items ?? [];
+
   return (
-    <section className={s.card}>
-      <h2>Platform overview</h2>
-      <QueryState loading={q.isLoading} error={q.error} />
-      {v && (
-        <>
-          <Stats
-            items={[
-              ["Total rides", v.rideCount],
-              ["Completed", v.completedRides ?? 0],
-              ["Cancelled", v.cancelledRides ?? 0],
-              ["Revenue", money(v.revenue)],
-              ["Online drivers", v.activeDrivers],
-              ["Pending drivers", v.pendingDrivers ?? 0],
-              ["Total users", v.totalUsers ?? 0],
-            ]}
-          />
-          <BarChart
-            title="Ride volume"
-            series={v.series.map((d) => ({ date: d.date, value: d.rides }))}
-          />
-          <BarChart
-            title="Revenue trend"
-            series={v.series.map((d) => ({ date: d.date, value: d.revenue }))}
-            currency
-          />
-        </>
-      )}
-    </section>
+    <div className={s.stack}>
+      <section className={s.card}>
+        <h2>Needs review</h2>
+        {fb.notice}
+        {pendingList.length === 0 && openList.length === 0 ? (
+          <div className={s.emptyState}>
+            <strong>All caught up</strong>
+            <p>No pending driver approvals or waiting ride requests right now.</p>
+          </div>
+        ) : (
+          <div className={s.stack}>
+            {pendingList.length > 0 && (
+              <div className={s.stack}>
+                <h3>Pending driver approvals ({pendingList.length})</h3>
+                {pendingList.slice(0, 4).map((d) => (
+                  <article className={s.person} key={d._id}>
+                    <div>
+                      <strong>{d.name}</strong> · <small>{d.email}</small>
+                      <p>
+                        KYC: {d.kycStatus || "not_submitted"}
+                        {d.vehicle ? ` · ${d.vehicle}` : ""}
+                      </p>
+                    </div>
+                    <div className={s.actions}>
+                      <button
+                        type="button"
+                        disabled={modState.isLoading}
+                        onClick={() =>
+                          fb.act(
+                            () =>
+                              moderate({
+                                id: d._id,
+                                status: "active",
+                                ...(d.kycStatus === "submitted"
+                                  ? { kycStatus: "verified" }
+                                  : {}),
+                              }).unwrap(),
+                            `Approved ${d.name}.`,
+                          )
+                        }
+                      >
+                        Approve driver
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+            {openList.length > 0 && (
+              <div className={s.stack}>
+                <h3>Open ride requests ({openList.length})</h3>
+                {openList.slice(0, 3).map((ride) => (
+                  <div key={ride._id} style={{ display: "grid", gap: "0.4rem" }}>
+                    <RideCard ride={ride} />
+                    <div className={s.actions}>
+                      <button
+                        type="button"
+                        className={s.subtle}
+                        disabled={cancelState.isLoading}
+                        onClick={() =>
+                          fb.act(
+                            () =>
+                              forceCancel({
+                                id: ride._id,
+                                reason: "Cancelled by admin review",
+                              }).unwrap(),
+                            "Ride cancelled.",
+                          )
+                        }
+                      >
+                        Force-cancel ride
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      <section className={s.card}>
+        <h2>Platform overview</h2>
+        <QueryState loading={q.isLoading} error={q.error} />
+        {v && (
+          <>
+            <Stats
+              items={[
+                ["Total rides", v.rideCount],
+                ["Completed", v.completedRides ?? 0],
+                ["Cancelled", v.cancelledRides ?? 0],
+                ["Revenue", money(v.revenue)],
+                ["Online drivers", v.activeDrivers],
+                ["Pending drivers", v.pendingDrivers ?? 0],
+                ["Total users", v.totalUsers ?? 0],
+              ]}
+            />
+            <BarChart
+              title="Ride volume"
+              series={v.series.map((d) => ({ date: d.date, value: d.rides }))}
+            />
+            <BarChart
+              title="Revenue trend"
+              series={v.series.map((d) => ({ date: d.date, value: d.revenue }))}
+              currency
+            />
+          </>
+        )}
+      </section>
+    </div>
   );
 }

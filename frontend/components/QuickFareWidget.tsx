@@ -59,16 +59,13 @@ export default function QuickFareWidget() {
   return (
     <section className="rd-estimator" aria-labelledby="rd-est-heading">
       <div className="rd-est-copy">
-        <span className="rd-tag">
-          {t("Instant fare preview", "তাৎক্ষণিক ভাড়া হিসাব")}
-        </span>
         <h2 id="rd-est-heading">
-          {t("Know your fare before you book.", "বুক করার আগেই জানুন নির্দিষ্ট ভাড়া।")}
+          {t("Estimate your fare before booking.", "বুক করার আগেই ভাড়া দেখে নিন।")}
         </h2>
         <p>
           {t(
-            "Compare Bike, CNG, Car, and Premier fares across Dhaka hubs. Quotes lock in as soon as you request your ride.",
-            "ঢাকার যেকোনো রুটে বাইক, সিএনজি, কার ও প্রিমিয়ারের ভাড়া তুলনা করুন — রাইড রিকোয়েস্ট করলেই ভাড়া লক হয়ে যাবে।",
+            "Choose pickup, destination, and vehicle tier across Dhaka hubs. Your BDT quote locks in when you confirm.",
+            "ঢাকার পিকআপ, গন্তব্য ও গাড়ির ধরন বেছে নিন — কনফার্ম করলেই নির্দিষ্ট BDT ভাড়া লক হয়ে যাবে।",
           )}
         </p>
       </div>

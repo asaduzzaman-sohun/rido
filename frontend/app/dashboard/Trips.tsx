@@ -230,7 +230,8 @@ function BookingForm() {
   const [estimate, est] = dash.useEstimateMutation();
   const [book, saving] = dash.useBookMutation();
   const { act, notice } = useFeedback();
-  const [invalid, setInvalid] = useState("");
+  const [pickupErr, setPickupErr] = useState("");
+  const [destErr, setDestErr] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -277,7 +278,8 @@ function BookingForm() {
 
   function reset() {
     setQuote(null);
-    setInvalid("");
+    setPickupErr("");
+    setDestErr("");
   }
 
   function applyPlace(target: "pickup" | "destination", place: PlaceSuggestion) {
@@ -306,7 +308,7 @@ function BookingForm() {
 
   function useCurrentGps() {
     if (!navigator.geolocation) {
-      setInvalid("Geolocation is unavailable in this browser.");
+      setPickupErr("Geolocation is unavailable in this browser.");
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -317,7 +319,10 @@ function BookingForm() {
         ];
         handleMapClick(coords, "pickup");
       },
-      () => setInvalid("Could not access GPS. Allow location or click on the map."),
+      () =>
+        setPickupErr(
+          "Could not access GPS. Allow location or click on the map.",
+        ),
       { enableHighAccuracy: true, timeout: 10000 },
     );
   }
@@ -332,16 +337,25 @@ function BookingForm() {
       <h2>Book a ride</h2>
       <div className={s.bookingStudio}>
         <form
+          noValidate
           onSubmit={async (e) => {
             e.preventDefault();
-            if (
-              !body.pickup ||
-              !body.destination ||
+            let hasErr = false;
+            if (!body.pickup) {
+              setPickupErr("Enter a pickup address or drop a pickup pin.");
+              hasErr = true;
+            }
+            if (!body.destination) {
+              setDestErr("Enter a destination address or drop a destination pin.");
+              hasErr = true;
+            } else if (
+              body.pickup &&
               body.pickup.toLowerCase() === body.destination.toLowerCase()
             ) {
-              setInvalid("Enter two different addresses.");
-              return;
+              setDestErr("Destination must be different from pickup.");
+              hasErr = true;
             }
+            if (hasErr) return;
             if (quote === null) {
               const reply = await act(
                 () => estimate(body).unwrap(),
@@ -416,6 +430,11 @@ function BookingForm() {
               onSelectPlace={(p) => applyPlace("pickup", p)}
               onUseGps={useCurrentGps}
             />
+            {pickupErr && (
+              <span role="alert" className={s.fieldError}>
+                {pickupErr}
+              </span>
+            )}
 
             <AddressSearch
               label="Destination"
@@ -429,6 +448,11 @@ function BookingForm() {
               }}
               onSelectPlace={(p) => applyPlace("destination", p)}
             />
+            {destErr && (
+              <span role="alert" className={s.fieldError}>
+                {destErr}
+              </span>
+            )}
 
             {pickupCoords && nearby.data && (
               <div className={s.nearbyBanner} role="status">
@@ -527,9 +551,8 @@ function BookingForm() {
               </div>
             )}
 
-            {invalid && <p role="alert" className={s.error}>{invalid}</p>}
             {notice}
-            <button>{quote === null ? "Estimate fare" : "Request ride"}</button>
+            <button>{quote === null ? "Calculate fare" : "Confirm & request ride"}</button>
           </fieldset>
         </form>
 
@@ -708,6 +731,36 @@ function ActiveTrip({ ride, user }: { ride: Ride; user: User }) {
       () => update({ id: ride._id, status, ...(otp ? { otp } : {}) }).unwrap(),
       "Ride updated.",
     );
+  const nextGuidance: Record<Status, { rider: string; driver: string }> = {
+    requested: {
+      rider: "Waiting for a nearby verified driver to accept your request.",
+      driver: "Accept this request to head toward the pickup.",
+    },
+    accepted: {
+      rider: "Driver is on the way. Share your 4-digit Pickup OTP when they arrive.",
+      driver: "Drive to pickup and enter the rider's 4-digit OTP to confirm pickup.",
+    },
+    picked_up: {
+      rider: "Pickup confirmed. Your driver will start the trip shortly.",
+      driver: "Click Start trip once you are on the road.",
+    },
+    in_transit: {
+      rider: "On the way to your destination. SOS and live map are active.",
+      driver: "Navigate to destination and click Complete trip on arrival.",
+    },
+    completed: {
+      rider: "Trip completed. Leave a rating from Trip details.",
+      driver: "Trip completed and added to your earnings.",
+    },
+    cancelled: {
+      rider: "Trip cancelled.",
+      driver: "Trip cancelled.",
+    },
+  };
+  const guide =
+    user.role === "driver"
+      ? nextGuidance[ride.status].driver
+      : nextGuidance[ride.status].rider;
   return (
     <section className={s.card}>
       <div className={s.split}>
@@ -717,6 +770,12 @@ function ActiveTrip({ ride, user }: { ride: Ride; user: User }) {
           (ride.status === "requested" || ride.status === "accepted") && (
             <span className={s.otpBadge}>Pickup OTP · {ride.pickupOtp}</span>
           )}
+      </div>
+      <div className={s.nextBanner} role="status">
+        <div>
+          <strong>Status: {labels[ride.status]}</strong>
+          <p style={{ marginTop: 4 }}>{guide}</p>
+        </div>
       </div>
       <RideStepper status={ride.status} />
       <RideCard ride={ride} />

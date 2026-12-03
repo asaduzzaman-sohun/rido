@@ -1,129 +1,81 @@
 "use client";
 
 import Link from "next/link";
-import {
-  ArrowRight,
-  Bike,
-  Briefcase,
-  Car,
-  Clock,
-  MapPin,
-  Navigation,
-  Package,
-  Plane,
-  ShieldCheck,
-  Star,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import QuickFareWidget from "@/components/QuickFareWidget";
 import { useUi } from "@/lib/UiContext";
 
 const METRICS = [
-  ["< 4 min", "Avg. nearby driver ETA", "গড় ড্রাইভার পৌঁছানোর সময়"],
-  ["4.9 ★", "Two-way verified ratings", "উভয় পক্ষের ভেরিফায়েড রেটিং"],
-  ["BDT 65", "Transparent car base fare", "স্বচ্ছ বেস ভাড়া"],
-  ["24/7", "Live GPS & SOS safety", "লাইভ GPS ও SOS নিরাপত্তা"],
+  ["< 4 min", "Avg. nearby pickup", "গড় পিকআপ সময়"],
+  ["BDT 65", "Standard car base fare", "কার বেস ভাড়া"],
+  ["4.9 / 5", "Two-way verified ratings", "উভয় পক্ষের রেটিং"],
+  ["24/7", "Live GPS & 999 SOS", "লাইভ GPS ও ৯৯৯ SOS"],
 ];
 
-const HOW_IT_WORKS = [
+const STEPS = [
   {
-    icon: MapPin,
-    step: "01",
-    title: "Set pickup & destination",
-    desc: "Pick a Dhaka hub or enter any address. See live nearby drivers and your locked BDT fare instantly.",
+    num: "01",
+    enTitle: "Enter pickup & destination",
+    bnTitle: "পিকআপ ও গন্তব্য ঠিক করুন",
+    enDesc:
+      "Search any Dhaka address or drop a pin on the map to see nearby online drivers and your locked BDT fare.",
+    bnDesc:
+      "ঢাকার যেকোনো ঠিকানা লিখুন বা ম্যাপে পিন বসান — কাছাকাছি ড্রাইভার ও নির্দিষ্ট BDT ভাড়া সাথে সাথেই দেখা যাবে।",
   },
   {
-    icon: Navigation,
-    step: "02",
-    title: "Matched with closest driver",
-    desc: "Geo-based dispatch prioritizes approved, online drivers closest to your pickup point.",
+    num: "02",
+    enTitle: "Matched by proximity & tier",
+    bnTitle: "দূরত্ব ও গাড়ির ধরন অনুযায়ী ম্যাচিং",
+    enDesc:
+      "Approved drivers closest to your pickup point receive your request first, matched to your chosen Bike, CNG, Car, or Premier tier.",
+    bnDesc:
+      "আপনার নির্বাচিত বাইক, সিএনজি, কার বা প্রিমিয়ার টিয়ার অনুযায়ী সবচেয়ে কাছের অনুমোদিত ড্রাইভারের কাছে রিকোয়েস্ট যাবে।",
   },
   {
-    icon: Car,
-    step: "03",
-    title: "Track every step live",
-    desc: "Watch your driver arrive on the map with a step-by-step trip tracker and one-tap SOS safety.",
+    num: "03",
+    enTitle: "Verify pickup with 4-digit OTP",
+    bnTitle: "৪-ডিজিট OTP দিয়ে নিরাপদ পিকআপ",
+    enDesc:
+      "Share your 4-digit pickup OTP with your driver before starting, track the live route, and keep SOS one tap away.",
+    bnDesc:
+      "যাত্রা শুরুর আগে ড্রাইভারকে ৪-ডিজিট OTP দিন, ম্যাপে লাইভ রুট দেখুন এবং প্রয়োজনে এক ট্যাপেই SOS ব্যবহার করুন।",
   },
   {
-    icon: Star,
-    step: "04",
-    title: "Pay & rate both ways",
-    desc: "Pay by Cash, Card, or Wallet, review your complete timeline, and leave a verified rating.",
-  },
-];
-
-const SERVICES = [
-  {
-    icon: Bike,
-    title: "Rido Bike",
-    desc: "Beat Dhaka traffic on quick solo commutes starting at BDT 30.",
-  },
-  {
-    icon: Car,
-    title: "Rido Car",
-    desc: "Air-conditioned everyday sedans with upfront BDT 65 base fare.",
-  },
-  {
-    icon: Plane,
-    title: "Airport Transfer",
-    desc: "Reliable pickups to and from Hazrat Shahjalal International Airport.",
-  },
-  {
-    icon: Clock,
-    title: "Hourly Rental",
-    desc: "Keep a dedicated driver for multi-stop meetings or family errands.",
-  },
-  {
-    icon: Package,
-    title: "Same-Day Parcel",
-    desc: "Send documents and packages across Dhaka with live tracking.",
-  },
-  {
-    icon: Briefcase,
-    title: "Rido for Business",
-    desc: "Centralized team rides, CSV trip exports, and monthly reporting.",
+    num: "04",
+    enTitle: "Pay & review both ways",
+    bnTitle: "ভাড়া পরিশোধ ও দুই দিকের রেটিং",
+    enDesc:
+      "Pay by Cash, Card, or Wallet, inspect the timestamped ride timeline, and leave a rating for your driver.",
+    bnDesc:
+      "ক্যাশ, কার্ড বা ওয়ালেটে ভাড়া দিন, ট্রিপের সম্পূর্ণ টাইমলাইন দেখুন এবং ড্রাইভারকে রেটিং দিন।",
   },
 ];
 
-const TESTIMONIALS = [
-  {
-    quote:
-      "I see the exact fare and how close my driver is before I even confirm. Morning commutes from Dhanmondi to Gulshan feel effortless now.",
-    name: "Nusrat Jahan",
-    meta: "Daily Rider · Dhanmondi → Gulshan",
-    rating: "★★★★★",
-  },
-  {
-    quote:
-      "Geo-based dispatch sends me nearby pickups first, so I waste far less fuel driving empty. My daily and weekly earnings are always clear.",
-    name: "Kamrul Hasan",
-    meta: "Verified Driver · 340+ trips",
-    rating: "★★★★★",
-  },
-  {
-    quote:
-      "Having my emergency contact one tap away on the active ride screen gives my family peace of mind during late airport pickups.",
-    name: "Tanvir Ahmed",
-    meta: "Rider · Banani → Airport",
-    rating: "★★★★★",
-  },
+const TIER_ROWS = [
+  { tier: "Rido Bike", seats: "1 seat", base: "BDT 30", perKm: "BDT 12 / km", best: "Solo rush-hour commutes" },
+  { tier: "Rido CNG", seats: "3 seats", base: "BDT 45", perKm: "BDT 14 / km", best: "Short neighborhood hops" },
+  { tier: "Rido Car", seats: "4 seats · AC", base: "BDT 65", perKm: "BDT 18 / km", best: "Everyday city & office rides" },
+  { tier: "Rido Premier", seats: "4 seats · AC+", base: "BDT 110", perKm: "BDT 26 / km", best: "Airport & executive trips" },
 ];
 
 const HOME_FAQS = [
   {
-    q: "How is my Rido fare calculated?",
-    a: "GPS routes use a transparent base fare plus per-kilometer distance rate (1.25x road allowance). Address-only bookings use a flat BDT 150 city fare. The quote locks in before you confirm.",
+    enQ: "How is my Rido fare calculated?",
+    bnQ: "Rido-র ভাড়া কীভাবে হিসাব করা হয়?",
+    enA: "GPS routes use a base fare plus per-kilometer distance rate with a 1.25× urban road allowance. Address-only bookings use a flat BDT 150 city fare and lock on confirmation.",
+    bnA: "GPS রুটে বেস ভাড়া এবং প্রতি কিলোমিটার রেট (১.২৫ গুণ সড়ক দূরত্বসহ) যোগ করে ভাড়া নির্ধারিত হয়। শুধু ঠিকানা দিলে ফ্ল্যাট BDT 150 নির্ধারিত থাকে এবং কনফার্ম করলেই ভাড়া লক হয়ে যায়।",
   },
   {
-    q: "How does nearby driver matching work?",
-    a: "When online drivers share their GPS location, Rido matches your pickup coordinates with the closest available approved drivers and displays estimated arrival time.",
+    enQ: "When can I cancel a ride?",
+    bnQ: "কখন রাইড বাতিল করা যায়?",
+    enA: "Riders can cancel while a ride is Requested or Accepted before pickup. Assigned drivers can also cancel prior to pickup if needed.",
+    bnA: "রাইডার পিকআপের আগে Requested বা Accepted অবস্থায় রাইড বাতিল করতে পারেন। ড্রাইভারও পিকআপের আগে প্রয়োজন হলে বাতিল করতে পারেন।",
   },
   {
-    q: "Can I cancel a ride after requesting?",
-    a: "Yes. Riders can cancel any requested ride before a driver accepts, and assigned drivers can cancel before pickup if an issue arises.",
-  },
-  {
-    q: "How do drivers get approved on Rido?",
-    a: "New driver accounts start in pending review. Once an administrator verifies your details and approves your account, you can go online immediately.",
+    enQ: "How are drivers verified on Rido?",
+    bnQ: "Rido-তে ড্রাইভাররা কীভাবে ভেরিফাই হন?",
+    enA: "Every driver registers in pending status and submits vehicle, plate, license, and NID details for administrator review before going online.",
+    bnA: "প্রতিটি ড্রাইভার পেন্ডিং অবস্থায় রেজিস্ট্রেশন করেন এবং গাড়ি, প্লেট, লাইসেন্স ও NID জমা দেওয়ার পর অ্যাডমিন অনুমোদন করলে তবেই অনলাইনে যেতে পারেন।",
   },
 ];
 
@@ -134,26 +86,21 @@ export default function Home() {
     <main className="rd-home">
       <section className="rd-hero">
         <div className="rd-hero-copy">
-          <div className="rd-city">
-            <span /> {t("Dhaka, Bangladesh · Live now", "ঢাকা, বাংলাদেশ · এখন চালু")}
-          </div>
+          <p className="rd-city">
+            {t("Dhaka, Bangladesh", "ঢাকা, বাংলাদেশ")}
+          </p>
           <h1>
-            {t("Your city.", "আপনার শহর।")}
-            <br />
-            <em>{t("Your ride.", "আপনার রাইড।")}</em>
+            {t("Everyday rides across Dhaka, priced upfront.", "ঢাকার প্রতিদিনের যাতায়াত, নির্দিষ্ট ভাড়ায়।")}
           </h1>
           <p>
             {t(
-              "From a morning pickup in Dhanmondi to a late airport drop-off, book rides with upfront BDT fares, nearby GPS matching, and verified drivers.",
-              "ধানমন্ডির সকালের অফিস হোক বা রাতের এয়ারপোর্ট ড্রপ — নির্দিষ্ট BDT ভাড়া, কাছাকাছি GPS ম্যাচিং ও ভেরিফায়েড ড্রাইভার নিয়ে নিশ্চিন্তে যাতায়াত করুন।",
+              "See your fare before booking, match with the closest verified driver, and follow every trip from pickup to arrival.",
+              "বুক করার আগেই ভাড়া জানুন, কাছাকাছি ভেরিফায়েড ড্রাইভারের সাথে যুক্ত হোন এবং পিকআপ থেকে গন্তব্য পর্যন্ত পুরো যাত্রা ট্র্যাক করুন।",
             )}
           </p>
           <div className="rd-actions">
             <Link className="rd-button rd-bright" href="/dashboard">
               {t("Book a ride", "রাইড বুক করুন")} <ArrowRight size={16} />
-            </Link>
-            <Link className="rd-button rd-outline" href="/drive">
-              {t("Drive with Rido", "ড্রাইভার হোন")}
             </Link>
           </div>
         </div>
@@ -161,23 +108,15 @@ export default function Home() {
         <figure className="rd-hero-image">
           <img
             src="/images/dhaka-ride.jpg"
-            alt="A silver sedan on a sunlit, tree-lined street in Dhaka"
+            alt="A silver sedan driving along a sunlit tree-lined road in Dhaka"
             fetchPriority="high"
           />
-          <figcaption>
-            <span className="rd-route-icon">
-              <Navigation size={20} />
-            </span>
-            <span>
-              <small>Live city route · ~18 min · BDT 195</small>
-              Dhanmondi 27 → Gulshan 1
-            </span>
-          </figcaption>
         </figure>
       </section>
 
       <QuickFareWidget />
-      <section className="rd-metrics" aria-label="Platform highlights">
+
+      <section className="rd-metrics" aria-label="Platform summary">
         {METRICS.map(([value, en, bn]) => (
           <div key={en} className="rd-metric">
             <strong>{value}</strong>
@@ -186,66 +125,70 @@ export default function Home() {
         ))}
       </section>
 
-
-
       <section className="rd-section">
         <div className="rd-section-head">
           <div>
-            <span className="rd-tag">{t("How it works", "কিভাবে কাজ করে")}</span>
-            <h2 style={{ marginTop: 10 }}>
-              {t("From request to arrival in four steps.", "চারটি সহজ ধাপে আপনার গন্তব্যে।")}
+            <h2>
+              {t("How a Rido trip works.", "Rido-তে রাইড নেওয়ার চার ধাপ।")}
             </h2>
           </div>
           <Link className="rd-textlink" href="/features">
-            {t("Explore platform features", "সব ফিচার দেখুন")} <ArrowRight size={16} />
+            {t("Explore platform features", "প্ল্যাটফর্ম ফিচার দেখুন")}{" "}
+            <ArrowRight size={15} />
           </Link>
         </div>
-        <div className="rd-grid-4">
-          {HOW_IT_WORKS.map(({ icon: Icon, step, title, desc }) => (
-            <article key={step} className="rd-card">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span className="rd-icon">
-                  <Icon size={20} />
-                </span>
-                <span style={{ fontWeight: 800, color: "var(--rd-muted)", fontSize: "0.85rem" }}>
-                  {step}
-                </span>
-              </div>
-              <h3>{title}</h3>
-              <p>{desc}</p>
-            </article>
+        <ol className="rd-ledger">
+          {STEPS.map((st) => (
+            <li key={st.num}>
+              <span className="rd-ledger-num">{st.num}</span>
+              <h3>{lang === "bn" ? st.bnTitle : st.enTitle}</h3>
+              <p>{lang === "bn" ? st.bnDesc : st.enDesc}</p>
+            </li>
           ))}
-        </div>
+        </ol>
       </section>
 
       <section className="rd-section">
         <div className="rd-section-head">
           <div>
-            <span className="rd-tag">{t("Services", "সার্ভিসসমূহ")}</span>
-            <h2 style={{ marginTop: 10 }}>
-              {t("Every way Dhaka moves.", "ঢাকার প্রতিদিনের প্রতিটি যাতায়াতের জন্য।")}
-            </h2>
+            <h2>{t("Ride options & upfront fares.", "গাড়ির ধরন ও ভাড়ার তালিকা।")}</h2>
             <p>
               {t(
-                "Choose the vehicle and service that fits your schedule, budget, and group size.",
-                "আপনার সময়, বাজেট ও প্রয়োজন অনুযায়ী সঠিক রাইড বেছে নিন।",
+                "Compare every vehicle tier available across Dhaka hubs.",
+                "ঢাকার সব রুটে ব্যবহৃত গাড়ির ধরন ও বেস ভাড়া তুলনা করুন।",
               )}
             </p>
           </div>
-          <Link className="rd-textlink" href="/services">
-            {t("Compare all services", "সব সার্ভিস তুলনা করুন")} <ArrowRight size={16} />
+          <Link className="rd-textlink" href="/pricing">
+            {t("Full pricing details", "সম্পূর্ণ ভাড়ার বিবরণ")}{" "}
+            <ArrowRight size={15} />
           </Link>
         </div>
-        <div className="rd-grid">
-          {SERVICES.map(({ icon: Icon, title, desc }) => (
-            <article key={title} className="rd-card rd-card-white">
-              <span className="rd-icon">
-                <Icon size={20} />
-              </span>
-              <h3>{title}</h3>
-              <p>{desc}</p>
-            </article>
-          ))}
+        <div className="rd-table-wrap">
+          <table className="rd-table">
+            <thead>
+              <tr>
+                <th>{t("Vehicle", "গাড়ি")}</th>
+                <th>{t("Capacity", "আসন")}</th>
+                <th>{t("Base fare", "বেস ভাড়া")}</th>
+                <th>{t("Per km", "প্রতি কিমি")}</th>
+                <th>{t("Best for", "উপযোগী")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {TIER_ROWS.map((row) => (
+                <tr key={row.tier}>
+                  <td>
+                    <strong>{row.tier}</strong>
+                  </td>
+                  <td>{row.seats}</td>
+                  <td>{row.base}</td>
+                  <td>{row.perKm}</td>
+                  <td>{row.best}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -254,23 +197,29 @@ export default function Home() {
           <figure className="rd-media-frame">
             <img
               src="/images/rido-driver.jpg"
-              alt="A verified Rido driver smiling beside a clean silver sedan in Gulshan, Dhaka"
+              alt="A verified Rido driver beside a silver sedan in Gulshan, Dhaka"
             />
           </figure>
-          <div style={{ display: "grid", gap: 16 }}>
-            <span className="rd-tag">{t("Drive & earn", "ড্রাইভ করে আয় করুন")}</span>
-            <h2>{t("Take the driver’s seat on your own schedule.", "নিজের সময়মতো ড্রাইভ করুন, স্বচ্ছ আয় করুন।")}</h2>
+          <div style={{ display: "grid", gap: 14 }}>
+            <h2>
+              {t(
+                "Drive on your own schedule.",
+                "নিজের সময়মতো ড্রাইভ করুন।",
+              )}
+            </h2>
             <p style={{ color: "var(--rd-muted)", lineHeight: 1.65, margin: 0 }}>
-              Go online whenever you’re ready, receive nearest pickup offers
-              first through geo-matching, and track daily, weekly, and monthly
-              BDT earnings in real time.
+              {t(
+                "Go online when ready, receive nearby trip offers matching your vehicle tier first, and monitor daily and monthly BDT earnings.",
+                "সুবিধামতো অনলাইনে আসুন, আপনার গাড়ির ধরন অনুযায়ী কাছাকাছি রিকোয়েস্ট আগে পান এবং দৈনিক ও মাসিক আয় ট্র্যাক করুন।",
+              )}
             </p>
-            <div className="rd-actions" style={{ marginTop: 6 }}>
+            <div className="rd-actions" style={{ marginTop: 4 }}>
               <Link className="rd-button rd-bright" href="/drive">
-                {t("Calculate earnings", "আয়ের হিসাব দেখুন")} <ArrowRight size={16} />
+                {t("Estimate driver earnings", "ড্রাইভারের আয়ের হিসাব দেখুন")}{" "}
+                <ArrowRight size={15} />
               </Link>
-              <Link className="rd-textlink" href="/register">
-                {t("Register as driver", "ড্রাইভার রেজিস্ট্রেশন")}
+              <Link className="rd-textlink" href="/register?role=driver">
+                {t("Apply to drive", "ড্রাইভার হিসেবে আবেদন করুন")}
               </Link>
             </div>
           </div>
@@ -279,96 +228,69 @@ export default function Home() {
 
       <section className="rd-section">
         <div className="rd-split-banner">
-          <div style={{ display: "grid", gap: 16 }}>
-            <span className="rd-tag">
-              <ShieldCheck size={14} /> {t("Safety first", "নিরাপত্তাই প্রথম")}
-            </span>
-            <h2>{t("Built for peace of mind on every trip.", "প্রতিটি ট্রিপে বাড়তি নিরাপত্তার নিশ্চয়তা।")}</h2>
+          <div style={{ display: "grid", gap: 14 }}>
+            <h2>
+              {t(
+                "Safety built into every ride.",
+                "প্রতিটি যাত্রায় নিশ্চিত নিরাপত্তা।",
+              )}
+            </h2>
             <p style={{ color: "var(--rd-muted)", lineHeight: 1.65, margin: 0 }}>
-              Every driver is admin-verified before going online. Active rides
-              include live GPS tracking, a one-tap SOS panel linked to your
-              emergency contact, and a timestamped trip timeline.
+              {t(
+                "Admin-reviewed driver KYC, 4-digit pickup OTP verification, live GPS tracking, and a one-tap SOS panel connected to 999 and your trusted contact.",
+                "অ্যাডমিন-ভেরিফায়েড ড্রাইভার KYC, ৪-ডিজিট পিকআপ OTP, লাইভ GPS ট্র্যাকিং এবং ৯৯৯ ও জরুরি কন্টাক্টসহ এক ট্যাপে SOS সুবিধা।",
+              )}
             </p>
-            <div className="rd-actions" style={{ marginTop: 6 }}>
-              <Link className="rd-button" href="/safety">
-                {t("Visit Safety Center", "সেফটি সেন্টার দেখুন")} <ArrowRight size={16} />
+            <div className="rd-actions" style={{ marginTop: 4 }}>
+              <Link className="rd-textlink" href="/safety">
+                {t("Read our safety standards", "নিরাপত্তা নীতিমালা পড়ুন")}{" "}
+                <ArrowRight size={15} />
               </Link>
             </div>
           </div>
           <figure className="rd-media-frame">
             <img
               src="/images/rido-safety.jpg"
-              alt="A passenger viewing live GPS route progress on a smartphone inside a Rido car in Dhaka"
+              alt="Passenger viewing live GPS route inside a car in Dhaka"
             />
           </figure>
         </div>
       </section>
 
-      <section className="rd-section" aria-labelledby="rd-stories-heading">
-        <div className="rd-section-head">
-          <div>
-            <span className="rd-tag">{t("Community", "কমিউনিটি")}</span>
-            <h2 id="rd-stories-heading" style={{ marginTop: 10 }}>
-              {t("Trusted across Dhaka.", "ঢাকা জুড়ে সবার আস্থা।")}
-            </h2>
-          </div>
-          <Link className="rd-textlink" href="/cities">
-            {t("See coverage zones", "কভারেজ এলাকা দেখুন")} <ArrowRight size={16} />
-          </Link>
-        </div>
-        <div className="rd-grid">
-          {TESTIMONIALS.map((item) => (
-            <article key={item.name} className="rd-quote-card">
-              <span className="rd-stars" aria-label="5 out of 5 stars">
-                {item.rating}
-              </span>
-              <p>“{item.quote}”</p>
-              <footer>
-                <strong>{item.name}</strong>
-                <small>{item.meta}</small>
-              </footer>
-            </article>
-          ))}
-        </div>
-      </section>
-
       <section className="rd-section">
         <div className="rd-section-head">
-          <div>
-            <span className="rd-tag">FAQ</span>
-            <h2 style={{ marginTop: 10 }}>
-              {t("Common questions, clear answers.", "সাধারণ প্রশ্ন ও উত্তর।")}
-            </h2>
-          </div>
+          <h2>{t("Common questions.", "সাধারণ প্রশ্ন।")}</h2>
           <Link className="rd-textlink" href="/faq">
-            {t("Browse full Help Center", "সব প্রশ্ন দেখুন")} <ArrowRight size={16} />
+            {t("Visit Help Center", "হেল্প সেন্টারে যান")}{" "}
+            <ArrowRight size={15} />
           </Link>
         </div>
-        <div className="rd-faq" style={{ maxWidth: 820 }}>
+        <div className="rd-faq" style={{ maxWidth: 740 }}>
           {HOME_FAQS.map((item) => (
-            <details key={item.q}>
-              <summary>{item.q}</summary>
-              <p>{item.a}</p>
+            <details key={item.enQ}>
+              <summary>{lang === "bn" ? item.bnQ : item.enQ}</summary>
+              <p>{lang === "bn" ? item.bnA : item.enA}</p>
             </details>
           ))}
         </div>
       </section>
 
-      <section className="rd-driver-panel" style={{ marginBottom: 40 }}>
+      <section className="rd-driver-panel" style={{ marginBottom: 44 }}>
         <div>
-          <h2>{t("Ready for a better ride across Dhaka?", "ঢাকায় আরও ভালো রাইডের জন্য প্রস্তুত?")}</h2>
+          <h2>
+            {t("Ready to head across Dhaka?", "ঢাকায় যাত্রা শুরু করতে প্রস্তুত?")}
+          </h2>
           <p>
             {t(
-              "Create your free account in 30 seconds — book as a rider or apply to drive with Rido.",
-              "মাত্র ৩০ সেকেন্ডে ফ্রি অ্যাকাউন্ট খুলুন — রাইডার হিসেবে বুক করুন অথবা ড্রাইভার হিসেবে যুক্ত হোন।",
+              "Create a free account to book rides or apply as a verified driver.",
+              "রাইড বুক করতে অথবা ড্রাইভার হিসেবে যুক্ত হতে ফ্রি অ্যাকাউন্ট তৈরি করুন।",
             )}
           </p>
         </div>
-        <div className="rd-actions" style={{ marginTop: 0 }}>
-          <Link className="rd-button" href="/register">
-            {t("Get started free", "শুরু করুন")} <ArrowRight size={16} />
-          </Link>
-        </div>
+        <Link className="rd-button rd-bright" href="/register">
+          {t("Create free account", "ফ্রি অ্যাকাউন্ট খুলুন")}{" "}
+          <ArrowRight size={15} />
+        </Link>
       </section>
     </main>
   );
