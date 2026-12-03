@@ -403,12 +403,51 @@ function BarChart({
 export function Earnings() {
   const q = dash.useEarningsQuery();
   const v = q.data;
+  const dailyGoal = 2500;
+  const goalPct = v ? Math.min(100, Math.round((v.daily / dailyGoal) * 100)) : 0;
+
+  function exportEarningsCsv() {
+    if (!v || v.series.length === 0) return;
+    const csv = [
+      "Date,Gross Earnings (BDT)",
+      ...v.series.map((d) => `${d.date},${d.amount}`),
+    ].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "rido-driver-earnings.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <section className={s.card}>
-      <h2>Earnings</h2>
+      <div className={s.split}>
+        <h2>Earnings & goals</h2>
+        {v && v.series.length > 0 && (
+          <button type="button" className={s.subtle} onClick={exportEarningsCsv}>
+            Export CSV
+          </button>
+        )}
+      </div>
       <QueryState loading={q.isLoading} error={q.error} />
       {v && (
         <>
+          <div className={s.goalBox}>
+            <div className={s.split}>
+              <strong>Daily earnings goal ({money(dailyGoal)})</strong>
+              <span className={s.ratingBadge}>{goalPct}% reached</span>
+            </div>
+            <div className={s.goalTrack}>
+              <div className={s.goalFill} style={{ width: `${goalPct}%` }} />
+            </div>
+            <small>
+              {v.daily >= dailyGoal
+                ? "Daily goal achieved! Great work on Dhaka roads today."
+                : `${money(dailyGoal - v.daily)} more to hit today’s target.`}
+            </small>
+          </div>
           <Stats
             items={[
               ["Today", money(v.daily)],

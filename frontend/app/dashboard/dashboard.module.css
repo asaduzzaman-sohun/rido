@@ -590,6 +590,40 @@
   letter-spacing: 0.06em;
   width: fit-content;
 }
+.navLinkBtn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.65rem 1rem;
+  border-radius: 8px;
+  background: #e6f2ec;
+  color: #113b30 !important;
+  text-decoration: none !important;
+  font-weight: 650;
+  font-size: 0.92rem;
+}
+.navLinkBtn:hover {
+  background: #d5e9df;
+}
+.goalBox {
+  padding: 1rem 1.15rem;
+  border-radius: 12px;
+  background: #f4f8f2;
+  border: 1px solid #d9e4d7;
+  display: grid;
+  gap: 0.55rem;
+}
+.goalTrack {
+  height: 10px;
+  border-radius: 999px;
+  background: #dde7db;
+  overflow: hidden;
+}
+.goalFill {
+  height: 100%;
+  background: linear-gradient(90deg, #116346, #53a642);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
 @media (max-width: 860px) {
   .bookingStudio {
     grid-template-columns: 1fr;

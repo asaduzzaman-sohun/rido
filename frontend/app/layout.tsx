@@ -5,6 +5,7 @@ import "./globals.css";
 import StoreProvider from "@/lib/StoreProvider";
 import { UiProvider } from "@/lib/UiContext";
 import SiteShell from "@/components/SiteShell";
+import PwaRegister from "@/components/PwaRegister";
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
@@ -42,6 +43,24 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       suppressHydrationWarning
     >
       <body>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "WebApplication",
+              name: "Rido",
+              applicationCategory: "TravelApplication",
+              operatingSystem: "Web",
+              areaServed: "Dhaka, Bangladesh",
+              offers: {
+                "@type": "Offer",
+                priceCurrency: "BDT",
+              },
+            }),
+          }}
+        />
+        <PwaRegister />
         <UiProvider>
           <StoreProvider>
             <SiteShell>{children}</SiteShell>

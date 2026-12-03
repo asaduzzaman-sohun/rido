@@ -10,7 +10,8 @@
     "dev": "tsx watch src/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "seed:admin": "tsx src/seed.ts"
+    "seed:admin": "tsx src/seed.ts",
+    "seed:demo": "tsx src/seedDemo.ts"
   },
   "keywords": [],
   "author": "",

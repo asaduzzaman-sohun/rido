@@ -745,6 +745,27 @@ function ActiveTrip({ ride, user }: { ride: Ride; user: User }) {
             {step[1]}
           </button>
         )}
+        {user.role === "driver" &&
+          (ride.status === "accepted" ||
+            ride.status === "picked_up" ||
+            ride.status === "in_transit") && (() => {
+            const toDest = ride.status !== "accepted";
+            const coords = toDest ? ride.destinationCoords : ride.pickupCoords;
+            const addr = toDest ? ride.destination : ride.pickup;
+            const destParam = coords
+              ? `${coords[1]},${coords[0]}`
+              : encodeURIComponent(addr);
+            return (
+              <a
+                className={s.navLinkBtn}
+                href={`https://www.google.com/maps/dir/?api=1&destination=${destParam}&travelmode=driving`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Navigate to {toDest ? "destination" : "pickup"} (Google Maps) ↗
+              </a>
+            );
+          })()}
         {((user.role === "rider" && ride.status === "requested") ||
           (user.role === "driver" && ride.status === "accepted")) && (
           <button
