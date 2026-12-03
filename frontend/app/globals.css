@@ -73,14 +73,14 @@ button {
 .auth-panel button {
   border: 1px solid transparent;
   border-radius: 8px;
-  background: var(--rd-accent, #f5b342);
-  color: var(--rd-accent-ink, #10202b);
+  background: var(--rd-primary, #0f6b49);
+  color: var(--rd-primary-ink, #ffffff);
   padding: 0.84rem 1rem;
   font-weight: 700;
 }
 html[data-theme="dark"] .auth-panel button {
-  background: var(--rd-accent, #f5b342);
-  color: var(--rd-accent-ink, #10202b);
+  background: var(--rd-primary, #34d399);
+  color: var(--rd-primary-ink, #051b12);
 }
 .auth-panel button:hover:not(:disabled) {
   filter: brightness(1.07);

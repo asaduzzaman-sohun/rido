@@ -17,12 +17,12 @@ export function Brand() {
         fill="none"
         aria-hidden="true"
       >
-        <rect width="64" height="64" rx="12" fill="#0b1f33" />
+        <rect width="64" height="64" rx="12" fill="#0d2e23" />
         <path
           d="M18 46V22C18 18.686 20.686 16 24 16H34C40.627 16 46 21.373 46 28C46 33.1 42.8 37.45 38.3 39.2L46 48H36.8L30.2 40H26V46H18ZM26 23V33H33.5C36.538 33 39 30.538 39 27.5C39 24.462 36.538 23 33.5 23H26Z"
-          fill="#f59e0b"
+          fill="#d9f262"
         />
-        <circle cx="46" cy="18" r="4" fill="#38bdf8" />
+        <circle cx="46" cy="18" r="4" fill="#d9f262" />
       </svg>
       rido<span>.</span>
     </Link>

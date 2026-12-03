@@ -1,21 +1,21 @@
-/* Rido 12-Column Editorial System — Crisp Navy Ink, Cool Alabaster, Vibrant Ocean Teal & Amber */
+/* Rido 12-Column Editorial System — Vivid Forest Green & Electric Lime Palette */
 :root {
-  --rd-bg: #f4f6f9;
-  --rd-surface: #e8eff6;
-  --rd-surface-alt: #d8e4f0;
+  --rd-bg: #f3f7f4;
+  --rd-surface: #e4efe8;
+  --rd-surface-alt: #d2e6d9;
   --rd-card-bg: #ffffff;
   --rd-input-bg: #ffffff;
-  --rd-ink: #162a3e;
-  --rd-ink-strong: #0b1929;
-  --rd-muted: #3e5469;
-  --rd-edge: #c2d1e0;
-  --rd-primary: #0d5c75;
+  --rd-ink: #133126;
+  --rd-ink-strong: #092119;
+  --rd-muted: #39594c;
+  --rd-edge: #bcd2c4;
+  --rd-primary: #0f6b49;
   --rd-primary-ink: #ffffff;
-  --rd-emerald: #0d5c75;
-  --rd-forest: #0b1f33;
-  --rd-accent: #f59e0b;
-  --rd-accent-ink: #0b1929;
-  --rd-lime: #f59e0b;
+  --rd-emerald: #0f6b49;
+  --rd-forest: #0d2e23;
+  --rd-accent: #d9f262;
+  --rd-accent-ink: #092119;
+  --rd-lime: #d9f262;
   --rd-danger: #c81e1e;
   --rd-radius-sm: 8px;
   --rd-radius-md: 12px;
@@ -23,22 +23,22 @@
 }
 
 html[data-theme="dark"] {
-  --rd-bg: #09111a;
-  --rd-surface: #162435;
-  --rd-surface-alt: #1f3249;
-  --rd-card-bg: #101b28;
-  --rd-input-bg: #0c1520;
-  --rd-ink: #dbe6f0;
-  --rd-ink-strong: #f8fafc;
-  --rd-muted: #9eb3c7;
-  --rd-edge: #293e55;
-  --rd-primary: #38bdf8;
-  --rd-primary-ink: #06131f;
-  --rd-emerald: #38bdf8;
-  --rd-forest: #0b1f33;
-  --rd-accent: #fbbf24;
-  --rd-accent-ink: #0b1929;
-  --rd-lime: #fbbf24;
+  --rd-bg: #081410;
+  --rd-surface: #132720;
+  --rd-surface-alt: #1b362c;
+  --rd-card-bg: #0e1e18;
+  --rd-input-bg: #0a1712;
+  --rd-ink: #ddf0e7;
+  --rd-ink-strong: #f6fbf9;
+  --rd-muted: #94b8a8;
+  --rd-edge: #244438;
+  --rd-primary: #34d399;
+  --rd-primary-ink: #051b12;
+  --rd-emerald: #34d399;
+  --rd-forest: #0d2e23;
+  --rd-accent: #d9f262;
+  --rd-accent-ink: #092119;
+  --rd-lime: #d9f262;
   --rd-danger: #f87171;
 }
 
@@ -255,9 +255,9 @@ html[data-theme="dark"] .rd-brand span {
   inset: 0;
   background: linear-gradient(
     90deg,
-    rgba(10, 22, 31, 0.9) 0%,
-    rgba(10, 22, 31, 0.58) 58%,
-    rgba(10, 22, 31, 0.14) 100%
+    rgba(9, 33, 25, 0.92) 0%,
+    rgba(9, 33, 25, 0.6) 58%,
+    rgba(9, 33, 25, 0.14) 100%
   );
 }
 .rd-hero-copy {

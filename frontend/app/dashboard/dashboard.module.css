@@ -56,8 +56,8 @@
   cursor: pointer;
 }
 .shell button {
-  background: var(--rd-accent, #f5b342);
-  color: var(--rd-accent-ink, #10202b);
+  background: var(--rd-primary, #0f6b49);
+  color: var(--rd-primary-ink, #ffffff);
   border: 1px solid transparent;
   border-radius: 8px;
   padding: 0.65rem 1.05rem;
@@ -612,8 +612,8 @@
   gap: 0.45rem;
   padding: 0.5rem 0.9rem;
   border-radius: 8px;
-  background: #10202b;
-  color: #f5b342;
+  background: #0d2e23;
+  color: #d9f262;
   font-weight: 700;
   letter-spacing: 0.08em;
   width: fit-content;
