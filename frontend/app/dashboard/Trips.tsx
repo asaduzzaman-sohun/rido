@@ -16,6 +16,7 @@ import {
 } from "./dashboardApi";
 import { Field, QueryState, useFeedback } from "./shared";
 import Safety from "./Safety";
+import UiSelect from "@/components/UiSelect";
 import s from "./dashboard.module.css";
 
 const Map = dynamic(() => import("./Map"), {
@@ -488,17 +489,19 @@ function BookingForm() {
                 />
               </Field>
               <Field name="Payment method">
-                <select
+                <UiSelect
+                  ariaLabel="Payment method"
                   value={payment}
-                  onChange={(e) => {
-                    setPayment(e.target.value);
+                  onChange={(v) => {
+                    setPayment(v);
                     reset();
                   }}
-                >
-                  <option value="cash">Cash</option>
-                  <option value="card">Card</option>
-                  <option value="wallet">Wallet</option>
-                </select>
+                  options={[
+                    { value: "cash", label: "Cash" },
+                    { value: "card", label: "Card" },
+                    { value: "wallet", label: "Wallet" },
+                  ]}
+                />
               </Field>
             </div>
 
@@ -935,30 +938,29 @@ export function Workspace({ user }: { user: User }) {
               >
                 Use my GPS location
               </button>
-              <select
-                aria-label="Set driver area"
-                value={hub}
-                disabled={locState.isLoading}
-                onChange={(e) => {
-                  const name = e.target.value;
-                  setHub(name);
-                  const coords = stops[name];
-                  if (coords) {
-                    void locFeedback.act(
-                      () =>
-                        setLocation({ lng: coords[0], lat: coords[1] }).unwrap(),
-                      `Location set to ${name}.`,
-                    );
-                  }
-                }}
-              >
-                <option value="">Or set Dhaka area…</option>
-                {Object.keys(stops).map((stop) => (
-                  <option key={stop} value={stop}>
-                    {stop}
-                  </option>
-                ))}
-              </select>
+              <div style={{ minWidth: 230 }}>
+                <UiSelect
+                  ariaLabel="Set driver area"
+                  placeholder="Or set Dhaka area…"
+                  value={hub}
+                  disabled={locState.isLoading}
+                  options={Object.keys(stops).map((stop) => ({
+                    value: stop,
+                    label: stop,
+                  }))}
+                  onChange={(name) => {
+                    setHub(name);
+                    const coords = stops[name];
+                    if (coords) {
+                      void locFeedback.act(
+                        () =>
+                          setLocation({ lng: coords[0], lat: coords[1] }).unwrap(),
+                        `Location set to ${name}.`,
+                      );
+                    }
+                  }}
+                />
+              </div>
               {user.location && (
                 <small>
                   Active GPS: {user.location.lat.toFixed(4)},{" "}

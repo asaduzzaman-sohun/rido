@@ -10,6 +10,7 @@ import {
 } from "./dashboardApi";
 import { RideCard } from "./Trips";
 import { Field, Pager, QueryState, Stats, useFeedback } from "./shared";
+import UiSelect from "@/components/UiSelect";
 import s from "./dashboard.module.css";
 
 export function History({ admin = false }: { admin?: boolean }) {
@@ -99,14 +100,18 @@ export function History({ admin = false }: { admin?: boolean }) {
           <input name="search" placeholder="Pickup or destination" />
         </Field>
         <Field name="Status">
-          <select name="status">
-            <option value="">All statuses</option>
-            {Object.entries(labels).map(([value, label]) => (
-              <option value={value} key={value}>
-                {label}
-              </option>
-            ))}
-          </select>
+          <UiSelect
+            name="status"
+            ariaLabel="Filter by ride status"
+            defaultValue=""
+            options={[
+              { value: "", label: "All statuses" },
+              ...Object.entries(labels).map(([value, label]) => ({
+                value,
+                label,
+              })),
+            ]}
+          />
         </Field>
         <Field name="From">
           <input name="from" type="date" />
@@ -274,20 +279,31 @@ export function Accounts() {
           <input name="q" placeholder="Name or email" />
         </Field>
         <Field name="Role">
-          <select name="role">
-            <option value="">All roles</option>
-            <option value="rider">Rider</option>
-            <option value="driver">Driver</option>
-            <option value="admin">Admin</option>
-          </select>
+          <UiSelect
+            name="role"
+            ariaLabel="Filter by role"
+            defaultValue=""
+            options={[
+              { value: "", label: "All roles" },
+              { value: "rider", label: "Rider" },
+              { value: "driver", label: "Driver" },
+              { value: "admin", label: "Admin" },
+            ]}
+          />
         </Field>
         <Field name="Account status">
-          <select name="status">
-            <option value="">All statuses</option>
-            {["active", "pending", "blocked", "suspended"].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
+          <UiSelect
+            name="status"
+            ariaLabel="Filter by account status"
+            defaultValue=""
+            options={[
+              { value: "", label: "All statuses" },
+              { value: "active", label: "Active" },
+              { value: "pending", label: "Pending" },
+              { value: "blocked", label: "Blocked" },
+              { value: "suspended", label: "Suspended" },
+            ]}
+          />
         </Field>
         <button>Apply filters</button>
       </form>

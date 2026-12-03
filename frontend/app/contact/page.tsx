@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Building2, Clock, Mail, PhoneCall, Send } from "lucide-react";
+import UiSelect from "@/components/UiSelect";
 
 const CHANNELS = [
   {
@@ -79,15 +80,20 @@ export default function ContactPage() {
             <span>Email address</span>
             <input name="email" type="email" required placeholder="you@example.com" />
           </label>
-          <label className="rd-field">
+          <div className="rd-field">
             <span>Topic</span>
-            <select name="topic" defaultValue="rider">
-              <option value="rider">Rider support / fare review</option>
-              <option value="driver">Driver approval & onboarding</option>
-              <option value="safety">Safety or incident report</option>
-              <option value="business">Rido for Business / partnerships</option>
-            </select>
-          </label>
+            <UiSelect
+              name="topic"
+              ariaLabel="Support topic"
+              defaultValue="rider"
+              options={[
+                { value: "rider", label: "Rider support / fare review" },
+                { value: "driver", label: "Driver approval & onboarding" },
+                { value: "safety", label: "Safety or incident report" },
+                { value: "business", label: "Rido for Business / partnerships" },
+              ]}
+            />
+          </div>
           <label className="rd-field">
             <span>Message (include Trip ID if applicable)</span>
             <textarea name="message" rows={4} required placeholder="How can we help?" />

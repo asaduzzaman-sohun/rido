@@ -1,6 +1,7 @@
 "use client";
 import { dash, when, type User } from "./dashboardApi";
 import { Field, useFeedback } from "./shared";
+import UiSelect from "@/components/UiSelect";
 import s from "./dashboard.module.css";
 export default function Profile({ user }: { user: User }) {
   const [patch, state] = dash.useProfileMutation(),
@@ -73,12 +74,17 @@ export default function Profile({ user }: { user: User }) {
                 />
               </Field>
               <Field name="Vehicle tier (for ride matching)">
-                <select name="vehicleType" defaultValue={user.vehicleType ?? "car"}>
-                  <option value="bike">Rido Bike</option>
-                  <option value="cng">Rido CNG</option>
-                  <option value="car">Rido Car</option>
-                  <option value="premier">Rido Premier</option>
-                </select>
+                <UiSelect
+                  name="vehicleType"
+                  ariaLabel="Vehicle tier"
+                  defaultValue={user.vehicleType ?? "car"}
+                  options={[
+                    { value: "bike", label: "Rido Bike" },
+                    { value: "cng", label: "Rido CNG" },
+                    { value: "car", label: "Rido Car" },
+                    { value: "premier", label: "Rido Premier" },
+                  ]}
+                />
               </Field>
             </>
           )}

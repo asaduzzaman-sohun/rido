@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight, ArrowUpDown } from "lucide-react";
 import { useUi } from "@/lib/UiContext";
+import UiSelect from "@/components/UiSelect";
 
 export const DHAKA_HUBS: Record<string, [number, number]> = {
   "Dhanmondi 27, Dhaka": [90.3744, 23.7568],
@@ -73,16 +74,15 @@ export default function QuickFareWidget() {
       </div>
       <div className="rd-est-box">
         <div className="rd-est-inputs">
-          <label className="rd-est-field">
+          <div className="rd-est-field">
             <span>{t("Pickup", "পিকআপ")}</span>
-            <select value={pickup} onChange={(e) => setPickup(e.target.value)}>
-              {HUB_NAMES.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+            <UiSelect
+              ariaLabel="Pickup hub"
+              value={pickup}
+              onChange={setPickup}
+              options={HUB_NAMES.map((name) => ({ value: name, label: name }))}
+            />
+          </div>
           <button
             type="button"
             className="rd-swap"
@@ -94,19 +94,15 @@ export default function QuickFareWidget() {
           >
             <ArrowUpDown size={16} />
           </button>
-          <label className="rd-est-field">
+          <div className="rd-est-field">
             <span>{t("Destination", "গন্তব্য")}</span>
-            <select
+            <UiSelect
+              ariaLabel="Destination hub"
               value={destination}
-              onChange={(e) => setDestination(e.target.value)}
-            >
-              {HUB_NAMES.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={setDestination}
+              options={HUB_NAMES.map((name) => ({ value: name, label: name }))}
+            />
+          </div>
         </div>
 
         <div className="rd-vehicles" role="radiogroup" aria-label="Vehicle type">
