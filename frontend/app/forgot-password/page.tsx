@@ -71,7 +71,7 @@ export default function ForgotPasswordPage() {
 
         {step === "request" && (
           <form onSubmit={requestCode}>
-            <p style={{ margin: 0, color: "#50645a" }}>
+            <p style={{ margin: 0, color: "var(--rd-muted)" }}>
               Enter your registered email address to generate a 15-minute
               password reset code.
             </p>
@@ -98,7 +98,9 @@ export default function ForgotPasswordPage() {
               <p
                 role="status"
                 style={{
-                  background: "#edf5ea",
+                  background: "var(--rd-surface)",
+                  color: "var(--rd-ink-strong)",
+                  border: "1px solid var(--rd-edge)",
                   padding: "0.7rem",
                   borderRadius: "0.5rem",
                   fontSize: "0.9rem",

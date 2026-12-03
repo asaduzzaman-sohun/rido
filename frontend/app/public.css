@@ -1,43 +1,45 @@
-/* Rido 12-Column Editorial System — Deep Navy Ink, Neutral Paper, Amber Primary Action */
+/* Rido 12-Column Editorial System — Crisp Navy Ink, Cool Alabaster, Vibrant Ocean Teal & Amber */
 :root {
-  --rd-bg: #fafaf7;
-  --rd-surface: #f1f2ee;
-  --rd-surface-alt: #e6e9e6;
+  --rd-bg: #f4f6f9;
+  --rd-surface: #e8eff6;
+  --rd-surface-alt: #d8e4f0;
   --rd-card-bg: #ffffff;
-  --rd-ink: #1c2d38;
-  --rd-ink-strong: #10202b;
-  --rd-muted: #50616d;
-  --rd-edge: #ced6da;
-  --rd-primary: #1c4e63;
+  --rd-input-bg: #ffffff;
+  --rd-ink: #162a3e;
+  --rd-ink-strong: #0b1929;
+  --rd-muted: #3e5469;
+  --rd-edge: #c2d1e0;
+  --rd-primary: #0d5c75;
   --rd-primary-ink: #ffffff;
-  --rd-emerald: #1c4e63;
-  --rd-forest: #10202b;
-  --rd-accent: #f5b342;
-  --rd-accent-ink: #10202b;
-  --rd-lime: #f5b342;
-  --rd-danger: #b43428;
+  --rd-emerald: #0d5c75;
+  --rd-forest: #0b1f33;
+  --rd-accent: #f59e0b;
+  --rd-accent-ink: #0b1929;
+  --rd-lime: #f59e0b;
+  --rd-danger: #c81e1e;
   --rd-radius-sm: 8px;
   --rd-radius-md: 12px;
   --rd-radius-lg: 14px;
 }
 
 html[data-theme="dark"] {
-  --rd-bg: #0d161c;
-  --rd-surface: #14212a;
-  --rd-surface-alt: #1b2c37;
-  --rd-card-bg: #121e26;
-  --rd-ink: #e4edf2;
-  --rd-ink-strong: #ffffff;
-  --rd-muted: #98abb7;
-  --rd-edge: #283b47;
-  --rd-primary: #4ea1be;
-  --rd-primary-ink: #081318;
-  --rd-emerald: #67b6d1;
-  --rd-forest: #10202b;
-  --rd-accent: #f5b342;
-  --rd-accent-ink: #10202b;
-  --rd-lime: #f5b342;
-  --rd-danger: #e47064;
+  --rd-bg: #09111a;
+  --rd-surface: #162435;
+  --rd-surface-alt: #1f3249;
+  --rd-card-bg: #101b28;
+  --rd-input-bg: #0c1520;
+  --rd-ink: #dbe6f0;
+  --rd-ink-strong: #f8fafc;
+  --rd-muted: #9eb3c7;
+  --rd-edge: #293e55;
+  --rd-primary: #38bdf8;
+  --rd-primary-ink: #06131f;
+  --rd-emerald: #38bdf8;
+  --rd-forest: #0b1f33;
+  --rd-accent: #fbbf24;
+  --rd-accent-ink: #0b1929;
+  --rd-lime: #fbbf24;
+  --rd-danger: #f87171;
 }
 
 html,
@@ -84,7 +86,7 @@ body {
 .rd-header {
   position: sticky;
   top: 0;
-  background: var(--rd-bg);
+  background: var(--rd-card-bg);
   z-index: 30;
   border-bottom: 1px solid var(--rd-edge);
 }
@@ -108,6 +110,9 @@ body {
   flex-shrink: 0;
 }
 .rd-brand span {
+  color: var(--rd-primary);
+}
+html[data-theme="dark"] .rd-brand span {
   color: var(--rd-accent);
 }
 .rd-nav {
@@ -379,8 +384,8 @@ body {
   color: var(--rd-muted);
 }
 .rd-veh-active {
-  border-color: var(--rd-ink-strong);
-  background: color-mix(in srgb, var(--rd-accent) 22%, var(--rd-card-bg));
+  border-color: var(--rd-primary);
+  background: color-mix(in srgb, var(--rd-primary) 12%, var(--rd-card-bg));
 }
 .rd-est-result {
   display: flex;

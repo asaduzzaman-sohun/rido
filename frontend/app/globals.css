@@ -63,10 +63,10 @@ button {
 .auth-panel input,
 .auth-panel select {
   padding: 0.74rem 0.85rem;
-  border: 1px solid var(--rd-edge, #d3e0d6);
-  border-radius: 10px;
-  background: var(--rd-surface, #f1f5ef);
-  color: var(--rd-ink-strong, #0d261f);
+  border: 1.5px solid var(--rd-edge, #c2d1e0);
+  border-radius: 8px;
+  background: var(--rd-input-bg, #ffffff);
+  color: var(--rd-ink-strong, #0b1929);
   width: 100%;
   font-weight: 400;
 }
@@ -223,10 +223,10 @@ html[data-theme="dark"] .auth-panel button {
   justify-content: space-between !important;
   gap: 0.6rem !important;
   padding: 0.64rem 0.85rem !important;
-  border-radius: 10px !important;
-  border: 1px solid var(--rd-edge, #d3e0d6) !important;
-  background: var(--rd-surface, #f1f5ef) !important;
-  color: var(--rd-ink-strong, #0d261f) !important;
+  border-radius: 8px !important;
+  border: 1.5px solid var(--rd-edge, #c2d1e0) !important;
+  background: var(--rd-input-bg, #ffffff) !important;
+  color: var(--rd-ink-strong, #0b1929) !important;
   font-weight: 500 !important;
   font-size: 0.92rem !important;
   text-align: left !important;

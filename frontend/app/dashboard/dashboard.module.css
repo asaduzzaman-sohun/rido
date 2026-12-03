@@ -73,9 +73,15 @@
 .shell .subtle,
 .account summary,
 .account button {
-  background: var(--rd-surface, #f1f5ef);
-  color: var(--rd-ink-strong, #0d261f);
-  border-color: var(--rd-edge, #d3e0d6);
+  background: var(--rd-input-bg, #ffffff);
+  color: var(--rd-ink-strong, #0b1929);
+  border: 1.5px solid var(--rd-edge, #c2d1e0);
+}
+.shell .subtle:hover:not(:disabled),
+.account summary:hover,
+.account button:hover {
+  background: var(--rd-surface, #e8eff6);
+  border-color: var(--rd-primary, #0d5c75);
 }
 .shell a {
   color: var(--rd-emerald, #116346);
@@ -178,10 +184,10 @@
 .field input,
 .field select,
 .field textarea {
-  border: 1px solid var(--rd-edge, #d3e0d6);
-  background: var(--rd-surface, #f1f5ef);
-  color: var(--rd-ink-strong, #0d261f);
-  border-radius: 10px;
+  border: 1.5px solid var(--rd-edge, #c2d1e0);
+  background: var(--rd-input-bg, #ffffff);
+  color: var(--rd-ink-strong, #0b1929);
+  border-radius: 8px;
   padding: 0.64rem 0.8rem;
   width: 100%;
   min-width: 0;
@@ -589,8 +595,8 @@
   font-variant-numeric: tabular-nums;
 }
 .tierActive {
-  border-color: var(--rd-primary, #116346) !important;
-  background: color-mix(in srgb, var(--rd-accent, #d9f262) 26%, var(--rd-card-bg, #ffffff)) !important;
+  border-color: var(--rd-primary, #0d5c75) !important;
+  background: color-mix(in srgb, var(--rd-primary, #0d5c75) 12%, var(--rd-card-bg, #ffffff)) !important;
 }
 .tierCard strong {
   font-size: 0.92rem;

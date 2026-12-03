@@ -111,7 +111,7 @@ export default function ServicesPage() {
 
       <section className="rd-driver-panel" style={{ marginBottom: 32 }}>
         <div>
-          <span className="rd-tag" style={{ background: "#113b3018", color: "#113b30", borderColor: "#113b3026" }}>
+          <span className="rd-tag">
             <Briefcase size={14} /> Rido for Business
           </span>
           <h2 style={{ marginTop: 10 }}>Simplify team commuting & expensing.</h2>
