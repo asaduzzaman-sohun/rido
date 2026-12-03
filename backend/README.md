@@ -6,7 +6,7 @@ Express and TypeScript API for rider bookings, driver dispatch and admin oversig
 
 Use Node.js 24 LTS or a compatible newer runtime, npm and a running MongoDB deployment. From this directory run `npm ci`. Copy `.env.example` to `.env` on first setup. Set `MONGODB_URI`, a cryptographically random `JWT_SECRET` of at least 32 characters, and `FRONTEND_ORIGIN` to the frontend's origin. Multiple allowed origins may be comma-separated. The default port is 5000.
 
-Run `npm run dev` for hot reload, or `npm run build` and `npm start` for compiled JavaScript. The API connects to MongoDB and creates the indexes that enforce active-ride uniqueness before listening. Use `GET /api/health` after startup.
+Run `npm run dev` for hot reload, or `npm run build` and `npm start` for compiled JavaScript. Run `npm test` for the Vitest + Supertest suite (uses an in-memory MongoDB instance) and `npm run typecheck` for type checking. The API validates environment variables at startup, connects to MongoDB, and creates the indexes that enforce active-ride uniqueness before listening. Use `GET /api/health` (liveness), `GET /api/ready` (database readiness), and `GET /api/docs` (Swagger UI / OpenAPI spec at `/api/openapi.json`) after startup.
 
 ## Accounts and authentication
 
@@ -22,11 +22,15 @@ All paths below start at `/api`. Errors are JSON objects with a `message` field.
 | GET /me, PATCH /me                       | Read own status or update name, phone, vehicle and emergency contact                   |
 | PATCH /me/password                       | Change password with currentPassword and newPassword                                   |
 | PATCH /me/availability                   | Toggle an approved driver's online flag                                                |
+| PATCH /me/location                       | Update an active driver's GPS coordinates for geo-based matching                       |
+| GET /users/:id/reviews                   | Paginated ratings and reviews received by a user                                       |
 | POST /rides/estimate, POST /rides        | Estimate or book with pickup, destination, paymentMethod and optional coordinate pairs |
+| GET /rides/nearby-drivers                | Find nearby online available drivers sorted by distance with ETA                       |
 | GET /rides, /rides/active, /rides/:id    | List, resume or inspect rides visible to the account                                   |
-| GET /rides/incoming                      | List outstanding offers for an available driver                                        |
+| GET /rides/incoming                      | List open offers for an online driver (sorted nearest-first when GPS is set)           |
 | PATCH /rides/:id/status                  | Accept, reject, advance or cancel with a status value                                  |
 | PATCH /rides/:id/location                | Assigned driver publishes lng and lat during an active ride                            |
+| POST /rides/:id/rating                   | Submit a 1-5 star rating and optional comment on a completed ride                      |
 | GET /earnings                            | Daily, trailing seven-day and trailing 30-day gross earnings plus dated totals         |
 | GET /admin/users, PATCH /admin/users/:id | Search by q, role and status, or update account status                                 |
 | GET /admin/analytics                     | Ride count, gross completed fares, online driver count and daily series                |

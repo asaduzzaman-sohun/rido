@@ -35,7 +35,11 @@ export function publicUser(user: Account) {
     phone,
     vehicle,
     emergencyContact,
+    location,
+    ratingAvg,
+    ratingCount,
   } = user;
+  const coords = location?.coordinates;
   return {
     _id,
     name,
@@ -46,6 +50,12 @@ export function publicUser(user: Account) {
     phone,
     vehicle,
     emergencyContact,
+    location:
+      coords && coords.length === 2
+        ? { lng: coords[0], lat: coords[1] }
+        : undefined,
+    ratingAvg: ratingAvg ?? 0,
+    ratingCount: ratingCount ?? 0,
   };
 }
 export function session(user: Account) {

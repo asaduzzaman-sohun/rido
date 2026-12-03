@@ -2,13 +2,14 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { rateLimit } from "express-rate-limit";
-import { User } from "./models";
+import { Ride, User } from "./models";
 import {
   HttpError,
   active,
   authenticate,
   email,
   only,
+  pageNumber,
   password,
   phone,
   publicUser,
@@ -16,100 +17,231 @@ import {
   shortText,
 } from "./auth";
 
-export const accounts = Router();
-accounts.use(
-  "/auth",
-  rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 60,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { message: "Too many attempts. Try again later." },
-  }),
-);
-accounts.post("/auth/register", async (req, res) => {
-  const data = z
-    .object({
-      name: shortText,
-      email,
-      password,
-      role: z.enum(["rider", "driver"]),
-      phone: phone.optional(),
-      vehicle: shortText.optional(),
-    })
-    .parse(req.body);
-  const { password: plain, ...details } = data;
-  const user = await User.create({
-    ...details,
-    passwordHash: await bcrypt.hash(plain, 12),
-    status: data.role === "driver" ? "pending" : "active",
+export interface AccountsRouterOptions {
+  enableRateLimit?: boolean;
+  rateLimitWindowMs?: number;
+  authRateLimitMax?: number;
+}
+
+export function createAccountsRouter(options: AccountsRouterOptions = {}) {
+  const accounts = Router();
+  const enableRateLimit =
+    options.enableRateLimit ?? process.env.NODE_ENV !== "test";
+  const windowMs = options.rateLimitWindowMs ?? 15 * 60 * 1000;
+  const authLimit = options.authRateLimitMax ?? 20;
+
+  if (enableRateLimit) {
+    accounts.use(
+      "/auth",
+      rateLimit({
+        windowMs,
+        limit: authLimit,
+        standardHeaders: true,
+        legacyHeaders: false,
+        message: {
+          code: "RATE_LIMITED",
+          message: "Too many attempts. Try again later.",
+        },
+      }),
+    );
+  }
+
+  accounts.post("/auth/register", async (req, res) => {
+    const data = z
+      .object({
+        name: shortText,
+        email,
+        password,
+        role: z.enum(["rider", "driver"]),
+        phone: phone.optional(),
+        vehicle: shortText.optional(),
+      })
+      .strict()
+      .parse(req.body);
+    const { password: plain, ...details } = data;
+    const user = await User.create({
+      ...details,
+      passwordHash: await bcrypt.hash(plain, 12),
+      status: data.role === "driver" ? "pending" : "active",
+    });
+    res.status(201).json(session(user));
   });
-  res.status(201).json(session(user));
-});
-accounts.post("/auth/login", async (req, res) => {
-  const data = z
-    .object({ email, password: z.string().min(1).max(256) })
-    .parse(req.body);
-  const user = await User.findOne({ email: data.email }).select(
-    "+passwordHash +sessionVersion",
-  );
-  if (!user || !(await bcrypt.compare(data.password, user.passwordHash)))
-    throw new HttpError(401, "Invalid email or password");
-  res.json(session(user));
-});
-accounts.use("/me", authenticate);
-accounts.get("/me", (req, res) => {
-  res.json(publicUser(req.account));
-});
-accounts.patch("/me", active, async (req, res) => {
-  const data = z
-    .object({
-      name: shortText.optional(),
-      phone: phone.optional(),
-      vehicle: z.string().trim().max(200).optional(),
-      emergencyContact: phone.optional(),
-    })
-    .strict()
-    .parse(req.body);
-  if (data.vehicle !== undefined && req.account.role !== "driver")
-    throw new HttpError(400, "Only drivers have vehicle details");
-  const user = await User.findByIdAndUpdate(
-    req.account._id,
-    { $set: data },
-    { new: true },
-  ).orFail();
-  res.json(publicUser(user));
-});
-accounts.patch("/me/password", active, async (req, res) => {
-  const data = z
-    .object({
-      currentPassword: z.string().min(1).max(256),
-      newPassword: password,
-    })
-    .parse(req.body);
-  const user = await User.findById(req.account._id)
-    .select("+passwordHash +sessionVersion")
-    .orFail();
-  if (!(await bcrypt.compare(data.currentPassword, user.passwordHash)))
-    throw new HttpError(400, "Current password is incorrect");
-  const updated = await User.findOneAndUpdate(
-    { _id: user._id, passwordHash: user.passwordHash },
-    {
-      $set: { passwordHash: await bcrypt.hash(data.newPassword, 12) },
-      $inc: { sessionVersion: 1 },
-    },
-    { new: true },
-  ).select("+sessionVersion");
-  if (!updated) throw new HttpError(409, "Password has changed. Sign in again");
-  res.json(session(updated));
-});
-accounts.patch("/me/availability", active, only("driver"), async (req, res) => {
-  const { online } = z.object({ online: z.boolean() }).parse(req.body);
-  const user = await User.findOneAndUpdate(
-    { _id: req.account._id, status: "active" },
-    { $set: { online } },
-    { new: true },
-  );
-  if (!user) throw new HttpError(403, "Account unavailable");
-  res.json(publicUser(user));
-});
+
+  accounts.post("/auth/login", async (req, res) => {
+    const data = z
+      .object({ email, password: z.string().min(1).max(256) })
+      .strict()
+      .parse(req.body);
+    const user = await User.findOne({ email: data.email }).select(
+      "+passwordHash +sessionVersion",
+    );
+    if (!user || !(await bcrypt.compare(data.password, user.passwordHash)))
+      throw new HttpError(401, "Invalid email or password");
+    res.json(session(user));
+  });
+
+  accounts.use("/me", authenticate);
+  accounts.get("/me", (req, res) => {
+    res.json(publicUser(req.account));
+  });
+
+  accounts.patch("/me", active, async (req, res) => {
+    const data = z
+      .object({
+        name: shortText.optional(),
+        phone: phone.optional(),
+        vehicle: z.string().trim().max(200).optional(),
+        emergencyContact: phone.optional(),
+      })
+      .strict()
+      .parse(req.body);
+    if (data.vehicle !== undefined && req.account.role !== "driver")
+      throw new HttpError(400, "Only drivers have vehicle details");
+    const user = await User.findByIdAndUpdate(
+      req.account._id,
+      { $set: data },
+      { new: true },
+    ).orFail();
+    res.json(publicUser(user));
+  });
+
+  if (enableRateLimit) {
+    accounts.use(
+      "/me/password",
+      rateLimit({
+        windowMs,
+        limit: Math.max(5, Math.floor(authLimit / 2)),
+        standardHeaders: true,
+        legacyHeaders: false,
+        message: {
+          code: "RATE_LIMITED",
+          message: "Too many password change attempts. Try again later.",
+        },
+      }),
+    );
+  }
+
+  accounts.patch("/me/password", active, async (req, res) => {
+    const data = z
+      .object({
+        currentPassword: z.string().min(1).max(256),
+        newPassword: password,
+      })
+      .strict()
+      .parse(req.body);
+    const user = await User.findById(req.account._id)
+      .select("+passwordHash +sessionVersion")
+      .orFail();
+    if (!(await bcrypt.compare(data.currentPassword, user.passwordHash)))
+      throw new HttpError(400, "Current password is incorrect");
+    const updated = await User.findOneAndUpdate(
+      { _id: user._id, passwordHash: user.passwordHash },
+      {
+        $set: { passwordHash: await bcrypt.hash(data.newPassword, 12) },
+        $inc: { sessionVersion: 1 },
+      },
+      { new: true },
+    ).select("+sessionVersion");
+    if (!updated) throw new HttpError(409, "Password has changed. Sign in again");
+    res.json(session(updated));
+  });
+
+  accounts.patch("/me/availability", active, only("driver"), async (req, res) => {
+    const { online } = z.object({ online: z.boolean() }).strict().parse(req.body);
+    const user = await User.findOneAndUpdate(
+      { _id: req.account._id, status: "active" },
+      { $set: { online } },
+      { returnDocument: "after" },
+    );
+    if (!user) throw new HttpError(403, "Account unavailable");
+    res.json(publicUser(user));
+  });
+
+  accounts.patch("/me/location", active, only("driver"), async (req, res) => {
+    const { lng, lat } = z
+      .object({
+        lng: z.number().min(-180).max(180),
+        lat: z.number().min(-90).max(90),
+      })
+      .strict()
+      .parse(req.body);
+    const user = await User.findOneAndUpdate(
+      { _id: req.account._id, status: "active" },
+      {
+        $set: {
+          location: { type: "Point", coordinates: [lng, lat] },
+          locationUpdatedAt: new Date(),
+        },
+      },
+      { returnDocument: "after" },
+    );
+    if (!user) throw new HttpError(403, "Account unavailable");
+    res.json(publicUser(user));
+  });
+
+  accounts.get("/users/:id/reviews", authenticate, async (req, res) => {
+    const targetId = z
+      .string()
+      .regex(/^[0-9a-f]{24}$/i, "Invalid record ID")
+      .parse(req.params.id);
+    const { page } = z.object({ page: pageNumber }).parse(req.query);
+    const target = await User.findById(targetId);
+    if (!target) throw new HttpError(404, "Account not found");
+
+    const isDriver = target.role === "driver";
+    const filter: Record<string, unknown> = isDriver
+      ? {
+          driver: target._id,
+          status: "completed",
+          "ratings.riderToDriver.score": { $exists: true },
+        }
+      : {
+          rider: target._id,
+          status: "completed",
+          "ratings.driverToRider.score": { $exists: true },
+        };
+
+    const [rides, total] = await Promise.all([
+      Ride.find(filter)
+        .select("_id rider driver ratings pickup destination createdAt")
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * 10)
+        .limit(10)
+        .populate(
+          isDriver
+            ? { path: "rider", select: "name" }
+            : { path: "driver", select: "name" },
+        ),
+      Ride.countDocuments(filter),
+    ]);
+
+    const items = rides.map((ride) => {
+      const entry = isDriver
+        ? ride.ratings?.riderToDriver
+        : ride.ratings?.driverToRider;
+      const author = isDriver
+        ? (ride.rider as unknown as { name?: string } | null)
+        : (ride.driver as unknown as { name?: string } | null);
+      return {
+        rideId: String(ride.id),
+        score: entry?.score ?? 0,
+        comment: entry?.comment ?? "",
+        at: entry?.at ?? ride.createdAt,
+        byName: author?.name ?? "Rido user",
+      };
+    });
+
+    res.json({
+      ratingAvg: target.ratingAvg ?? 0,
+      ratingCount: target.ratingCount ?? 0,
+      items,
+      total,
+      page,
+      pages: Math.ceil(total / 10),
+    });
+  });
+
+  return accounts;
+}
+
+export const accounts = createAccountsRouter();

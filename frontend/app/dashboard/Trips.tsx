@@ -37,6 +37,13 @@ function BookingForm() {
     [book, saving] = dash.useBookMutation();
   const { act, notice } = useFeedback();
   const [invalid, setInvalid] = useState("");
+  const pickupStop = stops[pickup];
+  const nearby = dash.useNearbyDriversQuery(
+    pickupStop
+      ? { lng: pickupStop[0], lat: pickupStop[1], radiusKm: 10 }
+      : { lng: 0, lat: 0 },
+    { skip: !pickupStop, pollingInterval: 15000 },
+  );
   const body: Booking = {
     pickup: pickup.trim(),
     destination: destination.trim(),
@@ -120,6 +127,22 @@ function BookingForm() {
               <option value="wallet">Wallet</option>
             </select>
           </Field>
+          {pickupStop && nearby.data && (
+            <div className={s.nearbyBanner} role="status">
+              {nearby.data.count > 0 ? (
+                <>
+                  <strong>
+                    {nearby.data.count}{" "}
+                    {nearby.data.count === 1 ? "driver" : "drivers"} nearby
+                  </strong>{" "}
+                  · closest ~{nearby.data.drivers[0].distanceKm} km (
+                  {nearby.data.drivers[0].etaMinutes} min)
+                </>
+              ) : (
+                "No GPS-located drivers within 10 km yet — your request will broadcast to all online drivers."
+              )}
+            </div>
+          )}
           {quote !== null && (
             <div className={s.fare}>
               Estimated fare <strong>{money(quote)}</strong>
@@ -143,7 +166,14 @@ export function RideCard({
   return (
     <div className={s.trip}>
       <div className={s.tripHead}>
-        <span className={s.pill}>{labels[ride.status]}</span>
+        <div className={s.actions}>
+          <span className={s.pill}>{labels[ride.status]}</span>
+          {ride.distanceKm != null && (
+            <span className={s.ratingBadge}>
+              {ride.distanceKm} km away · ~{ride.etaMinutes ?? 2} min
+            </span>
+          )}
+        </div>
         <strong>{money(ride.fare)}</strong>
       </div>
       <div className={s.route}>
@@ -245,13 +275,24 @@ function ActiveTrip({ ride, user }: { ride: Ride; user: User }) {
       <RideCard ride={ride} />
       {ride.driver && (
         <p>
-          <strong>Driver · {ride.driver.name}</strong> {ride.driver.vehicle}{" "}
-          {ride.driver.phone}
+          <strong>Driver · {ride.driver.name}</strong>{" "}
+          {ride.driver.ratingCount ? (
+            <span className={s.ratingBadge}>
+              ★ {ride.driver.ratingAvg?.toFixed(1)} ({ride.driver.ratingCount})
+            </span>
+          ) : null}{" "}
+          {ride.driver.vehicle} {ride.driver.phone}
         </p>
       )}
       {user.role === "driver" && (
         <p>
-          <strong>Rider · {ride.rider.name}</strong> {ride.rider.phone}
+          <strong>Rider · {ride.rider.name}</strong>{" "}
+          {ride.rider.ratingCount ? (
+            <span className={s.ratingBadge}>
+              ★ {ride.rider.ratingAvg?.toFixed(1)} ({ride.rider.ratingCount})
+            </span>
+          ) : null}{" "}
+          {ride.rider.phone}
         </p>
       )}
       {ride.pickupCoords?.length ||
@@ -322,7 +363,10 @@ function Offers() {
 export function Workspace({ user }: { user: User }) {
   const q = dash.useActiveQuery(undefined, { pollingInterval: 15000 });
   const [toggle, state] = dash.useAvailabilityMutation();
+  const [setLocation, locState] = dash.useUpdateDriverLocationMutation();
+  const [hub, setHub] = useState("");
   const { act, notice } = useFeedback();
+  const locFeedback = useFeedback();
   return (
     <div className={s.stack}>
       {user.role === "driver" && (
@@ -349,6 +393,76 @@ export function Workspace({ user }: { user: User }) {
             </button>
           </div>
           {notice}
+          {user.status === "active" && (
+            <div className={s.actions}>
+              <button
+                type="button"
+                className={s.subtle}
+                disabled={locState.isLoading}
+                onClick={() => {
+                  if (!navigator.geolocation) {
+                    void locFeedback.act(
+                      () => Promise.reject({ data: { message: "Geolocation unavailable. Select a Dhaka area instead." } }),
+                      "",
+                    );
+                    return;
+                  }
+                  navigator.geolocation.getCurrentPosition(
+                    (pos) => {
+                      void locFeedback.act(
+                        () =>
+                          setLocation({
+                            lng: pos.coords.longitude,
+                            lat: pos.coords.latitude,
+                          }).unwrap(),
+                        "Driver GPS position updated for nearby matching.",
+                      );
+                    },
+                    () => {
+                      void locFeedback.act(
+                        () => Promise.reject({ data: { message: "Could not read GPS. Select a Dhaka area instead." } }),
+                        "",
+                      );
+                    },
+                    { enableHighAccuracy: true, timeout: 10000 },
+                  );
+                }}
+              >
+                Use my GPS location
+              </button>
+              <select
+                aria-label="Set driver area"
+                value={hub}
+                disabled={locState.isLoading}
+                onChange={(e) => {
+                  const name = e.target.value;
+                  setHub(name);
+                  const coords = stops[name];
+                  if (coords) {
+                    void locFeedback.act(
+                      () =>
+                        setLocation({ lng: coords[0], lat: coords[1] }).unwrap(),
+                      `Location set to ${name}.`,
+                    );
+                  }
+                }}
+              >
+                <option value="">Or set Dhaka area…</option>
+                {Object.keys(stops).map((stop) => (
+                  <option key={stop} value={stop}>
+                    {stop}
+                  </option>
+                ))}
+              </select>
+              {user.location && (
+                <small>
+                  Active GPS: {user.location.lat.toFixed(4)},{" "}
+                  {user.location.lng.toFixed(4)}
+                </small>
+              )}
+            </div>
+          )}
+          {locFeedback.notice}
         </section>
       )}
       <QueryState loading={q.isLoading} error={q.error} />

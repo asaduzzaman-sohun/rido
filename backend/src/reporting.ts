@@ -14,8 +14,7 @@ import { rid } from "./rides";
 
 export function reportingRoutes(notify: (...members: string[]) => void) {
   const router = Router();
-  router.use(authenticate, active);
-  router.get("/earnings", only("driver"), async (req, res) => {
+  router.get("/earnings", authenticate, active, only("driver"), async (req, res) => {
     const series = await Ride.aggregate<{ date: string; amount: number }>([
       { $match: { driver: req.account._id, status: "completed" } },
       {
@@ -48,7 +47,7 @@ export function reportingRoutes(notify: (...members: string[]) => void) {
       series,
     });
   });
-  router.use("/admin", only("admin"));
+  router.use("/admin", authenticate, active, only("admin"));
   router.get("/admin/users", async (req, res) => {
     const q = z
       .object({

@@ -9,6 +9,21 @@ export type Status =
   | "completed"
   | "cancelled";
 export type AccountStatus = "active" | "pending" | "blocked" | "suspended";
+export interface RatingEntry {
+  score: number;
+  comment: string;
+  at: string;
+}
+export interface NearbyDriver {
+  _id: string;
+  name: string;
+  vehicle: string;
+  ratingAvg: number;
+  ratingCount: number;
+  distanceKm: number;
+  etaMinutes: number;
+  location?: { lng: number; lat: number };
+}
 export interface User {
   _id: string;
   name: string;
@@ -19,6 +34,9 @@ export interface User {
   vehicle: string;
   emergencyContact: string;
   online: boolean;
+  location?: { lng: number; lat: number };
+  ratingAvg?: number;
+  ratingCount?: number;
 }
 export interface Ride {
   _id: string;
@@ -27,11 +45,20 @@ export interface Ride {
   status: Status;
   fare: number;
   paymentMethod: string;
-  rider: Pick<User, "_id" | "name" | "phone">;
-  driver: Pick<User, "_id" | "name" | "phone" | "vehicle"> | null;
+  rider: Pick<User, "_id" | "name" | "phone" | "ratingAvg" | "ratingCount">;
+  driver: Pick<
+    User,
+    "_id" | "name" | "phone" | "vehicle" | "ratingAvg" | "ratingCount"
+  > | null;
   pickupCoords?: [number, number];
   destinationCoords?: [number, number];
   driverLocation?: { lng: number; lat: number };
+  distanceKm?: number;
+  etaMinutes?: number;
+  ratings?: {
+    riderToDriver?: RatingEntry;
+    driverToRider?: RatingEntry;
+  };
   history: { status: Status; at: string }[];
   createdAt: string;
 }
@@ -76,6 +103,55 @@ export const dash = tagged.injectEndpoints({
         body: { online },
       }),
       invalidatesTags: ["Account", "Trips"],
+    }),
+    updateDriverLocation: b.mutation<User, { lng: number; lat: number }>({
+      query: (body) => ({
+        url: "/me/location",
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["Account", "Trips"],
+    }),
+    nearbyDrivers: b.query<
+      { count: number; radiusKm: number; drivers: NearbyDriver[] },
+      { lng: number; lat: number; radiusKm?: number }
+    >({
+      query: (params) => ({ url: "/rides/nearby-drivers", params }),
+      providesTags: ["Trips"],
+    }),
+    rateRide: b.mutation<
+      Ride,
+      { id: string; score: number; comment: string }
+    >({
+      query: ({ id, score, comment }) => ({
+        url: "/rides/" + id + "/rating",
+        method: "POST",
+        body: { score, comment },
+      }),
+      invalidatesTags: ["Trips", "Account"],
+    }),
+    userReviews: b.query<
+      {
+        ratingAvg: number;
+        ratingCount: number;
+        items: {
+          rideId: string;
+          score: number;
+          comment: string;
+          at: string;
+          byName: string;
+        }[];
+        page: number;
+        pages: number;
+        total: number;
+      },
+      { id: string; page?: number }
+    >({
+      query: ({ id, page = 1 }) => ({
+        url: "/users/" + id + "/reviews",
+        params: { page },
+      }),
+      providesTags: ["Trips", "Account"],
     }),
     estimate: b.mutation<{ fare: number }, Booking>({
       query: (body) => ({ url: "/rides/estimate", method: "POST", body }),

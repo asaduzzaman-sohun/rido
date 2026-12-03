@@ -1,16 +1,29 @@
 "use client";
-import { dash, type User } from "./dashboardApi";
+import { dash, when, type User } from "./dashboardApi";
 import { Field, useFeedback } from "./shared";
 import s from "./dashboard.module.css";
 export default function Profile({ user }: { user: User }) {
   const [patch, state] = dash.useProfileMutation(),
     [password, changing] = dash.usePasswordMutation();
+  const reviews = dash.useUserReviewsQuery(
+    { id: user._id },
+    { skip: user.role === "admin" },
+  );
   const profile = useFeedback(),
     security = useFeedback();
   return (
     <div className={s.stack}>
       <section className={s.card}>
-        <h2>Profile & safety</h2>
+        <div className={s.split}>
+          <h2>Profile & safety</h2>
+          {user.role !== "admin" && (
+            <span className={s.ratingBadge}>
+              {user.ratingCount
+                ? `★ ${(user.ratingAvg ?? 0).toFixed(1)} · ${user.ratingCount} ${user.ratingCount === 1 ? "review" : "reviews"}`
+                : "No ratings yet"}
+            </span>
+          )}
+        </div>
         <p>{user.email}</p>
         <form
           className={s.form}
@@ -130,6 +143,25 @@ export default function Profile({ user }: { user: User }) {
           <button disabled={changing.isLoading}>Change password</button>
         </form>
       </section>
+      {user.role !== "admin" && reviews.data && reviews.data.items.length > 0 && (
+        <section className={s.card}>
+          <h2>Recent reviews</h2>
+          <ul className={s.reviewList}>
+            {reviews.data.items.map((rev) => (
+              <li className={s.reviewItem} key={rev.rideId}>
+                <div className={s.split}>
+                  <strong>{rev.byName}</strong>
+                  <span className={s.ratingBadge}>
+                    {"★".repeat(rev.score)} ({rev.score}/5)
+                  </span>
+                </div>
+                {rev.comment && <p>{rev.comment}</p>}
+                <small>{when(rev.at)}</small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

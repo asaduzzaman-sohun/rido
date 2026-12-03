@@ -31,38 +31,133 @@ const trip = z
     (x) => Boolean(x.pickupCoords) === Boolean(x.destinationCoords),
     "Provide both coordinate pairs",
   );
+
+export function haversineKm(a: [number, number], b: [number, number]): number {
+  const [lon1, lat1] = a.map((v) => (v * Math.PI) / 180);
+  const [lon2, lat2] = b.map((v) => (v * Math.PI) / 180);
+  const h =
+    Math.sin((lat2 - lat1) / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin((lon2 - lon1) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(Math.min(1, h)));
+}
+
+export function estimateEtaMinutes(distanceKm: number): number {
+  return Math.max(2, Math.round((distanceKm / 25) * 60));
+}
+
 function quote(data: z.infer<typeof trip>) {
   // A flat city fare applies to address-only bookings. GPS quotes use a distance allowance.
   if (!data.pickupCoords || !data.destinationCoords) return 150;
-  const [lon1, lat1] = data.pickupCoords.map((v) => (v * Math.PI) / 180);
-  const [lon2, lat2] = data.destinationCoords.map((v) => (v * Math.PI) / 180);
-  const a =
-    Math.sin((lat2 - lat1) / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin((lon2 - lon1) / 2) ** 2;
   return Math.round(
-    65 + 18 * 1.25 * 12742 * Math.asin(Math.sqrt(Math.min(1, a))),
+    65 + 18 * 1.25 * haversineKm(data.pickupCoords, data.destinationCoords),
   );
 }
+
 function scope(user: Account) {
   if (user.role === "rider") return { rider: user._id };
   if (user.role === "driver") return { driver: user._id };
   return {};
 }
+
 const id = z.string().regex(/^[0-9a-f]{24}$/i, "Invalid record ID");
 export const rid = id;
 const date = z
   .string()
   .refine((v) => Number.isFinite(Date.parse(v)), "Invalid date");
+
+async function findNearbyAvailableDrivers(
+  coords: [number, number],
+  radiusKm: number,
+  limit = 20,
+) {
+  const busyDriverIds = await Ride.distinct("driver", {
+    driverActive: true,
+    driver: { $ne: null },
+  });
+  const drivers = await User.aggregate<{
+    _id: unknown;
+    name: string;
+    vehicle: string;
+    ratingAvg?: number;
+    ratingCount?: number;
+    location?: { coordinates?: [number, number] };
+    distanceMeters: number;
+  }>([
+    {
+      $geoNear: {
+        near: { type: "Point", coordinates: coords },
+        distanceField: "distanceMeters",
+        maxDistance: radiusKm * 1000,
+        spherical: true,
+        query: {
+          role: "driver",
+          status: "active",
+          online: true,
+          _id: { $nin: busyDriverIds },
+        },
+      },
+    },
+    { $limit: limit },
+    {
+      $project: {
+        name: 1,
+        vehicle: 1,
+        ratingAvg: 1,
+        ratingCount: 1,
+        location: 1,
+        distanceMeters: 1,
+      },
+    },
+  ]);
+
+  return drivers.map((d) => {
+    const distanceKm = Math.round((d.distanceMeters / 1000) * 100) / 100;
+    const c = d.location?.coordinates;
+    return {
+      _id: String(d._id),
+      name: d.name,
+      vehicle: d.vehicle,
+      ratingAvg: d.ratingAvg ?? 0,
+      ratingCount: d.ratingCount ?? 0,
+      distanceKm,
+      etaMinutes: estimateEtaMinutes(distanceKm),
+      location: c && c.length === 2 ? { lng: c[0], lat: c[1] } : undefined,
+    };
+  });
+}
+
 export function rideRoutes(notify: (...members: string[]) => void) {
   const router = Router();
   router.use(authenticate, active);
+
   router.post("/estimate", only("rider"), (req, res) => {
     res.json({ fare: quote(trip.parse(req.body)) });
   });
+
+  router.get("/nearby-drivers", only("rider", "admin"), async (req, res) => {
+    const q = z
+      .object({
+        lng: z.coerce.number().min(-180).max(180),
+        lat: z.coerce.number().min(-90).max(90),
+        radiusKm: z.coerce.number().min(0.5).max(50).default(10),
+      })
+      .parse(req.query);
+    const drivers = await findNearbyAvailableDrivers(
+      [q.lng, q.lat],
+      q.radiusKm,
+    );
+    res.json({ count: drivers.length, radiusKm: q.radiusKm, drivers });
+  });
+
   router.post("/", only("rider"), async (req, res) => {
     const data = trip.parse(req.body);
     const ride = await Ride.create({
       ...data,
+      ...(data.pickupCoords
+        ? {
+            pickupPoint: { type: "Point", coordinates: data.pickupCoords },
+          }
+        : {}),
       rider: req.account._id,
       fare: quote(data),
       status: "requested",
@@ -70,10 +165,25 @@ export function rideRoutes(notify: (...members: string[]) => void) {
       driverActive: false,
       history: [{ status: "requested", at: new Date() }],
     });
-    notify("drivers", String(req.account._id));
+    if (data.pickupCoords) {
+      const nearby = await findNearbyAvailableDrivers(data.pickupCoords, 10);
+      notify(
+        ...nearby.map((d) => d._id),
+        "drivers",
+        String(req.account._id),
+      );
+    } else {
+      notify("drivers", String(req.account._id));
+    }
     res.status(201).json(await ride.populate(participants));
   });
+
   router.get("/incoming", only("driver"), async (req, res) => {
+    const { radiusKm } = z
+      .object({
+        radiusKm: z.coerce.number().min(0.5).max(50).default(15),
+      })
+      .parse(req.query);
     if (
       !req.account.online ||
       (await Ride.exists({ driver: req.account._id, driverActive: true }))
@@ -81,17 +191,61 @@ export function rideRoutes(notify: (...members: string[]) => void) {
       res.json([]);
       return;
     }
-    res.json(
-      await Ride.find({
-        status: "requested",
-        rejectedBy: { $ne: req.account._id },
+
+    const rides = await Ride.find({
+      status: "requested",
+      rejectedBy: { $ne: req.account._id },
+    })
+      .select("-rejectedBy")
+      .sort({ createdAt: 1 })
+      .limit(100)
+      .populate(participants);
+
+    const driverCoords = req.account.location?.coordinates;
+    if (!driverCoords || driverCoords.length !== 2) {
+      res.json(rides);
+      return;
+    }
+
+    const origin: [number, number] = [driverCoords[0], driverCoords[1]];
+    const enriched = rides
+      .map((ride) => {
+        const obj = ride.toObject();
+        const pc = obj.pickupCoords;
+        if (pc && pc.length === 2) {
+          const dist =
+            Math.round(haversineKm(origin, [pc[0], pc[1]]) * 100) / 100;
+          return {
+            ...obj,
+            distanceKm: dist,
+            etaMinutes: estimateEtaMinutes(dist),
+          };
+        }
+        return obj;
       })
-        .select("-rejectedBy")
-        .sort({ createdAt: 1 })
-        .limit(100)
-        .populate(participants),
-    );
+      .filter(
+        (item) =>
+          !("distanceKm" in item) ||
+          (item as { distanceKm: number }).distanceKm <= radiusKm,
+      )
+      .sort((a, b) => {
+        const da =
+          "distanceKm" in a
+            ? (a as { distanceKm: number }).distanceKm
+            : Number.POSITIVE_INFINITY;
+        const db =
+          "distanceKm" in b
+            ? (b as { distanceKm: number }).distanceKm
+            : Number.POSITIVE_INFINITY;
+        if (da !== db) return da - db;
+        return (
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+        );
+      });
+
+    res.json(enriched);
   });
+
   router.get("/active", only("rider", "driver"), async (req, res) => {
     res.json(
       await Ride.findOne({ ...scope(req.account), riderActive: true })
@@ -99,6 +253,7 @@ export function rideRoutes(notify: (...members: string[]) => void) {
         .populate(participants),
     );
   });
+
   router.get("/", async (req, res) => {
     const q = z
       .object({
@@ -146,6 +301,7 @@ export function rideRoutes(notify: (...members: string[]) => void) {
     ]);
     res.json({ items, total, page: q.page, pages: Math.ceil(total / 10) });
   });
+
   router.get("/:id", async (req, res) => {
     const ride = await Ride.findOne({
       _id: id.parse(req.params.id),
@@ -156,12 +312,14 @@ export function rideRoutes(notify: (...members: string[]) => void) {
     if (!ride) throw new HttpError(404, "Ride not found");
     res.json(ride);
   });
+
   router.patch("/:id/location", only("driver"), async (req, res) => {
     const point = z
       .object({
         lng: z.number().min(-180).max(180),
         lat: z.number().min(-90).max(90),
       })
+      .strict()
       .parse(req.body);
     const ride = await Ride.findOneAndUpdate(
       {
@@ -170,12 +328,81 @@ export function rideRoutes(notify: (...members: string[]) => void) {
         driverActive: true,
       },
       { $set: { driverLocation: point } },
-      { new: true },
+      { returnDocument: "after" },
     ).select("-rejectedBy");
     if (!ride) throw new HttpError(409, "No matching active ride");
+    await User.updateOne(
+      { _id: req.account._id },
+      {
+        $set: {
+          location: { type: "Point", coordinates: [point.lng, point.lat] },
+          locationUpdatedAt: new Date(),
+        },
+      },
+    );
     notify(String(ride.rider), String(req.account._id));
     res.json(await ride.populate(participants));
   });
+
+  router.post("/:id/rating", only("rider", "driver"), async (req, res) => {
+    const rideId = id.parse(req.params.id);
+    const { score, comment } = z
+      .object({
+        score: z.number().int().min(1).max(5),
+        comment: z.string().trim().max(500).default(""),
+      })
+      .strict()
+      .parse(req.body);
+
+    const isRider = req.account.role === "rider";
+    const field = isRider ? "ratings.riderToDriver" : "ratings.driverToRider";
+    const ownership = isRider
+      ? { rider: req.account._id, driver: { $ne: null } }
+      : { driver: req.account._id };
+
+    const ride = await Ride.findOneAndUpdate(
+      {
+        _id: rideId,
+        ...ownership,
+        status: "completed",
+        [`${field}.score`]: { $exists: false },
+      },
+      {
+        $set: {
+          [field]: { score, comment, at: new Date() },
+        },
+      },
+      { returnDocument: "after" },
+    ).select("-rejectedBy");
+
+    if (!ride) {
+      const existing = await Ride.findOne({ _id: rideId, ...ownership }).select(
+        "status ratings",
+      );
+      if (!existing) throw new HttpError(404, "Ride not found");
+      if (existing.status !== "completed")
+        throw new HttpError(409, "Only completed rides can be rated");
+      throw new HttpError(409, "You have already rated this ride");
+    }
+
+    const targetId = isRider ? ride.driver : ride.rider;
+    if (targetId) {
+      const target = await User.findByIdAndUpdate(
+        targetId,
+        { $inc: { ratingSum: score, ratingCount: 1 } },
+        { returnDocument: "after" },
+      ).select("+ratingSum");
+      if (target && target.ratingCount > 0) {
+        const avg =
+          Math.round((target.ratingSum / target.ratingCount) * 100) / 100;
+        await User.updateOne({ _id: target._id }, { $set: { ratingAvg: avg } });
+      }
+    }
+
+    notify(String(ride.rider), String(ride.driver ?? ""));
+    res.status(201).json(await ride.populate(participants));
+  });
+
   router.patch("/:id/status", only("rider", "driver"), async (req, res) => {
     const rideId = id.parse(req.params.id);
     const { status } = z
@@ -189,6 +416,7 @@ export function rideRoutes(notify: (...members: string[]) => void) {
           "rejected",
         ]),
       })
+      .strict()
       .parse(req.body);
     const user = req.account,
       driver = user.role === "driver";
@@ -205,7 +433,7 @@ export function rideRoutes(notify: (...members: string[]) => void) {
         const ride = await Ride.findOneAndUpdate(
           filter,
           { $addToSet: { rejectedBy: user._id } },
-          { new: true },
+          { returnDocument: "after" },
         ).select("-rejectedBy");
         if (!ride) throw new HttpError(409, "Request already handled");
         notify(String(user._id));
@@ -237,7 +465,7 @@ export function rideRoutes(notify: (...members: string[]) => void) {
     const ride = await Ride.findOneAndUpdate(
       filter,
       { $set: values, $push: { history: { status, at: new Date() } } },
-      { new: true },
+      { returnDocument: "after" },
     ).select("-rejectedBy");
     if (!ride)
       throw new HttpError(409, "Ride is no longer available for this action");

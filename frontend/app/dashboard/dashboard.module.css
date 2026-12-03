@@ -326,6 +326,68 @@
   background: #eaf4e7;
   color: #265b39;
 }
+.ratingBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 30px;
+  background: #fdf4db;
+  color: #7c5209;
+  font-size: 0.84rem;
+  font-weight: 650;
+  padding: 0.2rem 0.6rem;
+}
+.nearbyBanner {
+  padding: 0.75rem 1rem;
+  background: #eef5eb;
+  border: 1px solid #d2e2cd;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  color: #1c4430;
+}
+.stars {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+.starBtn {
+  background: #eef4ed !important;
+  color: #6b7d72 !important;
+  padding: 0.45rem 0.75rem !important;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+.starActive {
+  background: #f5b942 !important;
+  color: #3a2500 !important;
+}
+.field textarea {
+  border: 1px solid #9fada1;
+  background: #fff;
+  color: #172c23;
+  border-radius: 7px;
+  padding: 0.64rem 0.78rem;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+}
+.reviewList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.reviewItem {
+  padding: 0.85rem 1rem;
+  background: #f7f9f4;
+  border: 1px solid #dce4da;
+  border-radius: 10px;
+  display: grid;
+  gap: 0.35rem;
+}
 @media (max-width: 600px) {
   .shell {
     padding-top: 1.8rem;
