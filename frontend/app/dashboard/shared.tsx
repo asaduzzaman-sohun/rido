@@ -46,9 +46,11 @@ export function QueryState({
     );
   if (loading)
     return (
-      <p aria-busy="true" className={s.loading}>
-        Loading…
-      </p>
+      <div aria-busy="true" aria-label="Loading" className={s.skeletonGroup}>
+        <div className={s.skeletonBar} style={{ width: "42%" }} />
+        <div className={s.skeletonBar} style={{ width: "100%" }} />
+        <div className={s.skeletonBar} style={{ width: "78%" }} />
+      </div>
     );
   return null;
 }

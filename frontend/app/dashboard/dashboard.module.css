@@ -388,6 +388,81 @@
   display: grid;
   gap: 0.35rem;
 }
+.skeletonGroup {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.5rem 0;
+}
+.skeletonBar {
+  height: 1rem;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #e8efe6 25%, #f4f8f3 50%, #e8efe6 75%);
+  background-size: 200% 100%;
+  animation: ridoShimmer 1.3s ease-in-out infinite;
+}
+@keyframes ridoShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+.stepper {
+  list-style: none;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  background: #f4f8f2;
+  border: 1px solid #dce5d9;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.stepItem {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.35rem;
+  color: #6b7d72;
+}
+.stepDot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: #dfe7dd;
+  color: #4f6357;
+}
+.stepDone .stepDot {
+  background: #116346;
+  color: white;
+}
+.stepDone {
+  color: #194d38;
+}
+.stepActive .stepDot {
+  background: #d9f262;
+  color: #113b30;
+  box-shadow: 0 0 0 4px #11634626;
+}
+.stepActive {
+  color: #113b30;
+  font-weight: 700;
+}
+.emptyState {
+  padding: 1.5rem 1.25rem;
+  border-radius: 12px;
+  border: 1px dashed #c2d1c4;
+  background: #f8fbf7;
+  text-align: center;
+  display: grid;
+  gap: 0.35rem;
+  color: #4b6154;
+}
 @media (max-width: 600px) {
   .shell {
     padding-top: 1.8rem;

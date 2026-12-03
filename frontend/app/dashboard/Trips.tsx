@@ -37,6 +37,13 @@ function BookingForm() {
     [book, saving] = dash.useBookMutation();
   const { act, notice } = useFeedback();
   const [invalid, setInvalid] = useState("");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const p = params.get("pickup");
+    const d = params.get("destination");
+    if (p) setPickup(p);
+    if (d) setDestination(d);
+  }, []);
   const pickupStop = stops[pickup];
   const nearby = dash.useNearbyDriversQuery(
     pickupStop
@@ -258,6 +265,37 @@ function LiveLocation({ id }: { id: string }) {
     </div>
   );
 }
+const RIDE_STEPS: { key: Status; label: string }[] = [
+  { key: "requested", label: "Requested" },
+  { key: "accepted", label: "Accepted" },
+  { key: "picked_up", label: "Picked up" },
+  { key: "in_transit", label: "In transit" },
+  { key: "completed", label: "Completed" },
+];
+
+function RideStepper({ status }: { status: Status }) {
+  const current = RIDE_STEPS.findIndex((st) => st.key === status);
+  if (current < 0) return null;
+  return (
+    <ol className={s.stepper} aria-label="Ride progress">
+      {RIDE_STEPS.map((st, idx) => {
+        const done = idx < current;
+        const active = idx === current;
+        return (
+          <li
+            key={st.key}
+            className={`${s.stepItem} ${done ? s.stepDone : ""} ${active ? s.stepActive : ""}`}
+            aria-current={active ? "step" : undefined}
+          >
+            <span className={s.stepDot}>{done ? "✓" : idx + 1}</span>
+            <small>{st.label}</small>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function ActiveTrip({ ride, user }: { ride: Ride; user: User }) {
   const [update, state] = dash.useTransitionMutation();
   const { act, notice } = useFeedback();
@@ -272,6 +310,7 @@ function ActiveTrip({ ride, user }: { ride: Ride; user: User }) {
   return (
     <section className={s.card}>
       <h2>Your active ride</h2>
+      <RideStepper status={ride.status} />
       <RideCard ride={ride} />
       {ride.driver && (
         <p>

@@ -15,9 +15,49 @@ export function History({ admin = false }: { admin?: boolean }) {
   const [filters, setFilters] = useState<Record<string, string>>({}),
     [page, setPage] = useState(1);
   const q = dash.useTripsQuery({ ...filters, page });
+  function exportCsv() {
+    const items = q.currentData?.items ?? [];
+    if (items.length === 0) return;
+    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const header = [
+      "Date",
+      "Pickup",
+      "Destination",
+      "Status",
+      "Payment",
+      "Fare (BDT)",
+      "Rider",
+      "Driver",
+    ];
+    const rows = items.map((r) => [
+      new Date(r.createdAt).toISOString(),
+      r.pickup,
+      r.destination,
+      r.status,
+      r.paymentMethod,
+      r.fare,
+      r.rider?.name ?? "",
+      r.driver?.name ?? "",
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(esc).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `rido-trips-page-${page}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
   return (
     <section className={s.card}>
-      <h2>{admin ? "Ride oversight" : "Ride history"}</h2>
+      <div className={s.split}>
+        <h2>{admin ? "Ride oversight" : "Ride history"}</h2>
+        {q.currentData && q.currentData.items.length > 0 && (
+          <button type="button" className={s.subtle} onClick={exportCsv}>
+            Export CSV
+          </button>
+        )}
+      </div>
       <form
         className={s.filters}
         onSubmit={(e) => {
@@ -96,11 +136,18 @@ export function History({ admin = false }: { admin?: boolean }) {
             {q.currentData.total} {q.currentData.total === 1 ? "ride" : "rides"}{" "}
             found
           </p>
-          <div className={s.results}>
-            {q.currentData.items.map((ride) => (
-              <RideCard key={ride._id} ride={ride} />
-            ))}
-          </div>
+          {q.currentData.items.length === 0 ? (
+            <div className={s.emptyState}>
+              <strong>No trips match your filters</strong>
+              <p>Try clearing a filter or book your first ride from the workspace.</p>
+            </div>
+          ) : (
+            <div className={s.results}>
+              {q.currentData.items.map((ride) => (
+                <RideCard key={ride._id} ride={ride} />
+              ))}
+            </div>
+          )}
           <Pager page={page} pages={q.currentData.pages} change={setPage} />
         </>
       )}
