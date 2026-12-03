@@ -5,11 +5,16 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { type Ride } from "./dashboardApi";
 import s from "./dashboard.module.css";
 
+const ROUTE_SOURCE = "active-ride-route";
+const ROUTE_LAYER = "active-ride-route-line";
+
 export default function RideMap({ ride }: { ride: Ride }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const marks = useRef<maplibregl.Marker[]>([]);
+  const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+
   useEffect(() => {
     if (!container.current) return;
     try {
@@ -34,6 +39,7 @@ export default function RideMap({ ride }: { ride: Ride }) {
       map.current.addControl(
         new maplibregl.NavigationControl({ showCompass: false }),
       );
+      map.current.on("load", () => setReady(true));
       map.current.on("error", () => setFailed(true));
     } catch {
       setFailed(true);
@@ -44,6 +50,7 @@ export default function RideMap({ ride }: { ride: Ride }) {
       map.current = null;
     };
   }, []);
+
   useEffect(() => {
     const instance = map.current;
     if (!instance) return;
@@ -77,8 +84,52 @@ export default function RideMap({ ride }: { ride: Ride }) {
         "#304cc9",
       );
     if (!bounds.isEmpty())
-      instance.fitBounds(bounds, { padding: 40, maxZoom: 15, duration: 0 });
+      instance.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 0 });
   }, [ride]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || !ready || !ride.pickupCoords || !ride.destinationCoords)
+      return;
+
+    const a = ride.pickupCoords;
+    const b = ride.destinationCoords;
+    const controller = new AbortController();
+    const url = `https://router.project-osrm.org/route/v1/driving/${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson`;
+    void fetch(url, { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: { routes?: { geometry?: { coordinates?: [number, number][] } }[] } | null) => {
+        if (controller.signal.aborted || !map.current) return;
+        const coords = json?.routes?.[0]?.geometry?.coordinates ?? [a, b];
+        const data = {
+          type: "Feature" as const,
+          properties: {},
+          geometry: { type: "LineString" as const, coordinates: coords },
+        };
+        const src = instance.getSource(ROUTE_SOURCE) as
+          | maplibregl.GeoJSONSource
+          | undefined;
+        if (src) src.setData(data);
+        else {
+          instance.addSource(ROUTE_SOURCE, { type: "geojson", data });
+          instance.addLayer({
+            id: ROUTE_LAYER,
+            type: "line",
+            source: ROUTE_SOURCE,
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: {
+              "line-color": "#116346",
+              "line-width": 4,
+              "line-opacity": 0.85,
+            },
+          });
+        }
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [ride.pickupCoords, ride.destinationCoords, ready]);
+
   return (
     <>
       <div

@@ -563,3 +563,63 @@ describe("Two-way ratings & reviews", () => {
     expect(reviews.body.items[0].byName).toBe("Test Rider");
   });
 });
+
+describe("Vehicle tiers, promo codes & pickup OTP", () => {
+  it("calculates tier-specific fares, applies promo discounts, rejects invalid promos, and generates 4-digit OTP", async () => {
+    const rider = await registerUser("rider", "tier@rido.test");
+    const token = rider.body.token as string;
+    const coords = {
+      pickup: "Dhanmondi 27, Dhaka",
+      destination: "Gulshan 1, Dhaka",
+      pickupCoords: [90.3744, 23.7568],
+      destinationCoords: [90.4168, 23.7807],
+    };
+
+    const bike = await request(app)
+      .post("/api/rides/estimate")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ ...coords, vehicleType: "bike" });
+    const car = await request(app)
+      .post("/api/rides/estimate")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ ...coords, vehicleType: "car" });
+    const premier = await request(app)
+      .post("/api/rides/estimate")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ ...coords, vehicleType: "premier" });
+
+    expect(bike.status).toBe(200);
+    expect(car.status).toBe(200);
+    expect(premier.status).toBe(200);
+    expect(bike.body.fare).toBeLessThan(car.body.fare);
+    expect(car.body.fare).toBeLessThan(premier.body.fare);
+
+    // Promo code DHAKA20 (20% off, max 80)
+    const discounted = await request(app)
+      .post("/api/rides/estimate")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ ...coords, vehicleType: "car", promoCode: "dhaka20" });
+    expect(discounted.status).toBe(200);
+    expect(discounted.body.promoCode).toBe("DHAKA20");
+    expect(discounted.body.discount).toBeGreaterThan(0);
+    expect(discounted.body.fare).toBe(car.body.fare - discounted.body.discount);
+
+    // Invalid promo code rejected
+    const badPromo = await request(app)
+      .post("/api/rides/estimate")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ ...coords, vehicleType: "car", promoCode: "FAKE99" });
+    expect(badPromo.status).toBe(400);
+
+    // Booking saves vehicleType, discount, promoCode, and 4-digit pickupOtp
+    const booked = await request(app)
+      .post("/api/rides")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ ...coords, vehicleType: "premier", promoCode: "RIDO50" });
+    expect(booked.status).toBe(201);
+    expect(booked.body.vehicleType).toBe("premier");
+    expect(booked.body.promoCode).toBe("RIDO50");
+    expect(booked.body.discount).toBe(50);
+    expect(booked.body.pickupOtp).toMatch(/^\d{4}$/);
+  });
+});

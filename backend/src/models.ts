@@ -15,6 +15,8 @@ export const rideStates = [
   "completed",
   "cancelled",
 ] as const;
+export const vehicleTypes = ["bike", "cng", "car", "premier"] as const;
+export type VehicleType = (typeof vehicleTypes)[number];
 export const liveStates = rideStates.slice(0, 4);
 
 const geoPointSchema = new Schema(
@@ -69,8 +71,12 @@ const rideSchema = new Schema(
     pickupCoords: { type: [Number], default: undefined },
     destinationCoords: { type: [Number], default: undefined },
     pickupPoint: { type: geoPointSchema, default: undefined },
+    vehicleType: { type: String, enum: vehicleTypes, default: "car" },
     paymentMethod: { type: String, required: true },
+    promoCode: { type: String, default: undefined },
+    discount: { type: Number, default: 0 },
     fare: { type: Number, required: true },
+    pickupOtp: { type: String, default: undefined },
     status: { type: String, enum: rideStates, required: true },
     riderActive: { type: Boolean, required: true },
     driverActive: { type: Boolean, required: true },

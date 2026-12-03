@@ -463,6 +463,141 @@
   gap: 0.35rem;
   color: #4b6154;
 }
+.bookingStudio {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) minmax(320px, 1.15fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+.bookingMapWrap {
+  display: grid;
+  gap: 0.65rem;
+}
+.mapToolbar {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.pinBtnActive {
+  background: #116346 !important;
+  color: white !important;
+}
+.pinBtnDestActive {
+  background: #c85a2b !important;
+  color: white !important;
+}
+.bookingMap {
+  height: 460px;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #cfdcd1;
+}
+.mapHint {
+  color: #52665c;
+  font-size: 0.82rem;
+}
+.autocomplete {
+  position: relative;
+}
+.inputRow {
+  display: flex;
+  gap: 0.45rem;
+}
+.inputRow input {
+  flex: 1;
+}
+.suggestions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  background: white;
+  border: 1px solid #c7d6ca;
+  border-radius: 10px;
+  box-shadow: 0 10px 26px rgba(17, 59, 48, 0.14);
+  list-style: none;
+  margin: 0;
+  padding: 0.3rem;
+  display: grid;
+  gap: 0.2rem;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.suggestions button {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: #152c25;
+  padding: 0.5rem 0.65rem;
+  border-radius: 7px;
+  font-weight: 500;
+  font-size: 0.88rem;
+}
+.suggestions button:hover {
+  background: #edf5ea;
+}
+.savedRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+.chipBtn {
+  background: #eef4ed !important;
+  color: #183d2c !important;
+  padding: 0.35rem 0.7rem !important;
+  border-radius: 999px !important;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+}
+.tierGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+.tierCard {
+  display: grid;
+  gap: 0.15rem;
+  text-align: left;
+  background: #f5f9f3 !important;
+  color: #152c25 !important;
+  border: 1.5px solid #d5e2d6 !important;
+  border-radius: 11px !important;
+  padding: 0.65rem 0.8rem !important;
+}
+.tierActive {
+  border-color: #116346 !important;
+  background: #e7f4e2 !important;
+}
+.tierCard strong {
+  font-size: 0.92rem;
+}
+.tierCard small {
+  color: #4f645b;
+  font-weight: 500;
+}
+.otpBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: 10px;
+  background: #113b30;
+  color: #d9f262;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  width: fit-content;
+}
+@media (max-width: 860px) {
+  .bookingStudio {
+    grid-template-columns: 1fr;
+  }
+  .bookingMap {
+    height: 320px;
+  }
+}
 @media (max-width: 600px) {
   .shell {
     padding-top: 1.8rem;

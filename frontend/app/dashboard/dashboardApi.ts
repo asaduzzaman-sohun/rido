@@ -38,12 +38,17 @@ export interface User {
   ratingAvg?: number;
   ratingCount?: number;
 }
+export type VehicleType = "bike" | "cng" | "car" | "premier";
 export interface Ride {
   _id: string;
   pickup: string;
   destination: string;
   status: Status;
+  vehicleType?: VehicleType;
   fare: number;
+  discount?: number;
+  promoCode?: string;
+  pickupOtp?: string;
   paymentMethod: string;
   rider: Pick<User, "_id" | "name" | "phone" | "ratingAvg" | "ratingCount">;
   driver: Pick<
@@ -66,8 +71,19 @@ export interface Booking {
   pickup: string;
   destination: string;
   paymentMethod: string;
+  vehicleType?: VehicleType;
+  promoCode?: string;
   pickupCoords?: [number, number];
   destinationCoords?: [number, number];
+}
+export interface EstimateResult {
+  fare: number;
+  baseFare: number;
+  discount: number;
+  promoCode?: string;
+  vehicleType: VehicleType;
+  distanceKm?: number;
+  etaMinutes?: number;
 }
 interface Page<T> {
   items: T[];
@@ -153,7 +169,7 @@ export const dash = tagged.injectEndpoints({
       }),
       providesTags: ["Trips", "Account"],
     }),
-    estimate: b.mutation<{ fare: number }, Booking>({
+    estimate: b.mutation<EstimateResult, Booking>({
       query: (body) => ({ url: "/rides/estimate", method: "POST", body }),
     }),
     book: b.mutation<Ride, Booking>({

@@ -76,7 +76,18 @@ function Detail() {
 
   return (
     <section className={s.card}>
-      <Link href="/dashboard?view=history">Back to ride history</Link>
+      <div className={s.split}>
+        <Link href="/dashboard?view=history">Back to ride history</Link>
+        {ride && (
+          <button
+            type="button"
+            className={s.subtle}
+            onClick={() => window.print()}
+          >
+            Print / Save PDF receipt
+          </button>
+        )}
+      </div>
       <h2>Trip details</h2>
       {!id && <p role="alert">Choose a ride from your history.</p>}
       <QueryState loading={q.isLoading} error={q.error} />

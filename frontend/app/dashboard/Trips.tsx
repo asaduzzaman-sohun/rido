@@ -1,16 +1,18 @@
 "use client";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   dash,
   labels,
   money,
   when,
   type Booking,
+  type EstimateResult,
   type Ride,
-  type User,
   type Status,
+  type User,
+  type VehicleType,
 } from "./dashboardApi";
 import { Field, QueryState, useFeedback } from "./shared";
 import Safety from "./Safety";
@@ -20,6 +22,12 @@ const Map = dynamic(() => import("./Map"), {
   ssr: false,
   loading: () => <p>Loading map…</p>,
 });
+
+const BookingMap = dynamic(() => import("./BookingMap"), {
+  ssr: false,
+  loading: () => <p>Loading interactive Dhaka map…</p>,
+});
+
 const stops: Record<string, [number, number]> = {
   "Dhanmondi 27, Dhaka": [90.3744, 23.7568],
   "Gulshan 1, Dhaka": [90.4168, 23.7807],
@@ -27,142 +35,516 @@ const stops: Record<string, [number, number]> = {
   "Farmgate, Dhaka": [90.3891, 23.7574],
   "Dhaka University, Dhaka": [90.3931, 23.733],
   "Dhaka Airport, Dhaka": [90.4006, 23.8513],
+  "Uttara Sector 7, Dhaka": [90.4004, 23.8728],
+  "Mirpur 10, Dhaka": [90.3688, 23.8069],
 };
+
+const TIERS: {
+  id: VehicleType;
+  label: string;
+  seats: string;
+  base: number;
+  perKm: number;
+  flat: number;
+}[] = [
+  { id: "bike", label: "Rido Bike", seats: "1 seat", base: 30, perKm: 12, flat: 80 },
+  { id: "cng", label: "Rido CNG", seats: "3 seats", base: 45, perKm: 14, flat: 110 },
+  { id: "car", label: "Rido Car", seats: "4 seats · AC", base: 65, perKm: 18, flat: 150 },
+  { id: "premier", label: "Premier", seats: "4 seats · AC+", base: 110, perKm: 26, flat: 240 },
+];
+
+const VEHICLE_LABELS: Record<VehicleType, string> = {
+  bike: "Bike",
+  cng: "CNG",
+  car: "Car",
+  premier: "Premier",
+};
+
+interface PlaceSuggestion {
+  label: string;
+  coords: [number, number];
+}
+
+interface SavedPlaces {
+  home?: PlaceSuggestion;
+  work?: PlaceSuggestion;
+}
+
+function quickDistanceKm(a: [number, number], b: [number, number]): number {
+  const [lon1, lat1] = a.map((v) => (v * Math.PI) / 180);
+  const [lon2, lat2] = b.map((v) => (v * Math.PI) / 180);
+  const h =
+    Math.sin((lat2 - lat1) / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin((lon2 - lon1) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(Math.min(1, h)));
+}
+
+async function reverseGeocode(coords: [number, number]): Promise<string> {
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${coords[1]}&lon=${coords[0]}`,
+    );
+    if (!res.ok) return `${coords[1].toFixed(4)}, ${coords[0].toFixed(4)}`;
+    const data = (await res.json()) as { display_name?: string };
+    if (data.display_name) {
+      return data.display_name.split(",").slice(0, 3).join(",").trim();
+    }
+  } catch {
+    // fallback below
+  }
+  return `${coords[1].toFixed(4)}, ${coords[0].toFixed(4)}`;
+}
+
+function AddressSearch({
+  label,
+  value,
+  placeholder,
+  onChangeText,
+  onSelectPlace,
+  onUseGps,
+  onFocusField,
+}: {
+  label: string;
+  value: string;
+  placeholder: string;
+  onChangeText: (v: string) => void;
+  onSelectPlace: (place: PlaceSuggestion) => void;
+  onUseGps?: () => void;
+  onFocusField?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [remote, setRemote] = useState<PlaceSuggestion[]>([]);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const q = value.trim().toLowerCase();
+  const localMatches: PlaceSuggestion[] = Object.entries(stops)
+    .filter(([name]) => !q || name.toLowerCase().includes(q))
+    .slice(0, 5)
+    .map(([label, coords]) => ({ label, coords }));
+
+  useEffect(() => {
+    if (timer.current) clearTimeout(timer.current);
+    if (value.trim().length < 3) {
+      setRemote([]);
+      return;
+    }
+    const controller = new AbortController();
+    timer.current = setTimeout(() => {
+      void fetch(
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=bd&limit=4&q=${encodeURIComponent(value.trim())}`,
+        { signal: controller.signal },
+      )
+        .then((r) => (r.ok ? r.json() : []))
+        .then(
+          (
+            rows: { display_name: string; lon: string; lat: string }[],
+          ) => {
+            setRemote(
+              rows.map((r) => ({
+                label: r.display_name.split(",").slice(0, 3).join(",").trim(),
+                coords: [Number(r.lon), Number(r.lat)],
+              })),
+            );
+          },
+        )
+        .catch(() => {});
+    }, 350);
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+      controller.abort();
+    };
+  }, [value]);
+
+  const combined = [...localMatches];
+  for (const item of remote) {
+    if (!combined.some((c) => c.label.toLowerCase() === item.label.toLowerCase())) {
+      combined.push(item);
+    }
+  }
+
+  return (
+    <div className={s.autocomplete}>
+      <Field name={label}>
+        <div className={s.inputRow}>
+          <input
+            required
+            maxLength={160}
+            placeholder={placeholder}
+            value={value}
+            onFocus={() => {
+              setOpen(true);
+              onFocusField?.();
+            }}
+            onBlur={() => setTimeout(() => setOpen(false), 180)}
+            onChange={(e) => {
+              onChangeText(e.target.value);
+              setOpen(true);
+            }}
+          />
+          {onUseGps && (
+            <button
+              type="button"
+              className={s.subtle}
+              onClick={onUseGps}
+              title="Use my current GPS location"
+            >
+              GPS
+            </button>
+          )}
+        </div>
+      </Field>
+      {open && combined.length > 0 && (
+        <ul className={s.suggestions} role="listbox" aria-label={`${label} suggestions`}>
+          {combined.slice(0, 6).map((place) => (
+            <li key={`${place.label}-${place.coords[0]}`}>
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onSelectPlace(place);
+                  setOpen(false);
+                }}
+              >
+                {place.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function BookingForm() {
-  const [pickup, setPickup] = useState(""),
-    [destination, setDestination] = useState(""),
-    [payment, setPayment] = useState("cash");
-  const [quote, setQuote] = useState<number | null>(null);
-  const [estimate, est] = dash.useEstimateMutation(),
-    [book, saving] = dash.useBookMutation();
+  const [pickup, setPickup] = useState("");
+  const [destination, setDestination] = useState("");
+  const [pickupCoords, setPickupCoords] = useState<[number, number] | undefined>();
+  const [destinationCoords, setDestinationCoords] = useState<[number, number] | undefined>();
+  const [pinMode, setPinMode] = useState<"pickup" | "destination">("pickup");
+  const [vehicleType, setVehicleType] = useState<VehicleType>("car");
+  const [promoCode, setPromoCode] = useState("");
+  const [payment, setPayment] = useState("cash");
+  const [quote, setQuote] = useState<EstimateResult | null>(null);
+  const [saved, setSaved] = useState<SavedPlaces>({});
+  const [estimate, est] = dash.useEstimateMutation();
+  const [book, saving] = dash.useBookMutation();
   const { act, notice } = useFeedback();
   const [invalid, setInvalid] = useState("");
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const p = params.get("pickup");
     const d = params.get("destination");
-    if (p) setPickup(p);
-    if (d) setDestination(d);
+    if (p) {
+      setPickup(p);
+      if (stops[p]) setPickupCoords(stops[p]);
+    }
+    if (d) {
+      setDestination(d);
+      if (stops[d]) setDestinationCoords(stops[d]);
+    }
+    try {
+      const raw = localStorage.getItem("rido.savedPlaces");
+      if (raw) setSaved(JSON.parse(raw) as SavedPlaces);
+    } catch {
+      // ignore malformed storage
+    }
   }, []);
-  const pickupStop = stops[pickup];
+
+  function savePlace(slot: "home" | "work", place: PlaceSuggestion) {
+    const next = { ...saved, [slot]: place };
+    setSaved(next);
+    localStorage.setItem("rido.savedPlaces", JSON.stringify(next));
+  }
+
   const nearby = dash.useNearbyDriversQuery(
-    pickupStop
-      ? { lng: pickupStop[0], lat: pickupStop[1], radiusKm: 10 }
+    pickupCoords
+      ? { lng: pickupCoords[0], lat: pickupCoords[1], radiusKm: 10 }
       : { lng: 0, lat: 0 },
-    { skip: !pickupStop, pollingInterval: 15000 },
+    { skip: !pickupCoords, pollingInterval: 15000 },
   );
+
+  const hasBothCoords = Boolean(pickupCoords && destinationCoords);
   const body: Booking = {
     pickup: pickup.trim(),
     destination: destination.trim(),
     paymentMethod: payment,
-    ...(stops[pickup] && stops[destination]
-      ? {pickupCoords: stops[pickup], destinationCoords: stops[destination]}
-      : {}),
+    vehicleType,
+    ...(promoCode.trim() ? { promoCode: promoCode.trim() } : {}),
+    ...(hasBothCoords ? { pickupCoords, destinationCoords } : {}),
   };
+
   function reset() {
     setQuote(null);
     setInvalid("");
   }
+
+  function applyPlace(target: "pickup" | "destination", place: PlaceSuggestion) {
+    if (target === "pickup") {
+      setPickup(place.label);
+      setPickupCoords(place.coords);
+      setPinMode("destination");
+    } else {
+      setDestination(place.label);
+      setDestinationCoords(place.coords);
+    }
+    reset();
+  }
+
+  function handleMapClick(
+    coords: [number, number],
+    mode: "pickup" | "destination",
+  ) {
+    const placeholder = `${coords[1].toFixed(4)}, ${coords[0].toFixed(4)}`;
+    applyPlace(mode, { label: placeholder, coords });
+    void reverseGeocode(coords).then((label) => {
+      if (mode === "pickup") setPickup(label);
+      else setDestination(label);
+    });
+  }
+
+  function useCurrentGps() {
+    if (!navigator.geolocation) {
+      setInvalid("Geolocation is unavailable in this browser.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords: [number, number] = [
+          Math.round(pos.coords.longitude * 100000) / 100000,
+          Math.round(pos.coords.latitude * 100000) / 100000,
+        ];
+        handleMapClick(coords, "pickup");
+      },
+      () => setInvalid("Could not access GPS. Allow location or click on the map."),
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  }
+
+  const rawKm =
+    pickupCoords && destinationCoords
+      ? quickDistanceKm(pickupCoords, destinationCoords)
+      : null;
+
   return (
     <section className={s.card}>
       <h2>Book a ride</h2>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (
-            !body.pickup ||
-            !body.destination ||
-            body.pickup.toLowerCase() === body.destination.toLowerCase()
-          ) {
-            setInvalid("Enter two different addresses.");
-            return;
-          }
-          if (quote === null) {
-            const reply = await act(
-              () => estimate(body).unwrap(),
-              "Fare estimate ready.",
-            );
-            if (reply) setQuote(reply.value.fare);
-          } else await act(() => book(body).unwrap(), "Ride requested.");
-        }}
-      >
-        <fieldset
-          disabled={est.isLoading || saving.isLoading}
-          className={s.form}
+      <div className={s.bookingStudio}>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (
+              !body.pickup ||
+              !body.destination ||
+              body.pickup.toLowerCase() === body.destination.toLowerCase()
+            ) {
+              setInvalid("Enter two different addresses.");
+              return;
+            }
+            if (quote === null) {
+              const reply = await act(
+                () => estimate(body).unwrap(),
+                "Fare estimate locked & ready.",
+              );
+              if (reply) setQuote(reply.value);
+            } else {
+              await act(() => book(body).unwrap(), "Ride requested.");
+            }
+          }}
         >
-          <Field name="Pickup">
-            <input
-              required
-              maxLength={160}
-              list="dhaka-stops"
-              placeholder="Enter your pickup address"
-              value={pickup}
-              onChange={(e) => {
-                setPickup(e.target.value);
-                reset();
-              }}
-            />
-          </Field>
-          <Field name="Destination">
-            <input
-              required
-              maxLength={160}
-              list="dhaka-stops"
-              placeholder="Where are you going?"
-              value={destination}
-              onChange={(e) => {
-                setDestination(e.target.value);
-                reset();
-              }}
-            />
-          </Field>
-          <datalist id="dhaka-stops">
-            {Object.keys(stops).map((stop) => (
-              <option key={stop}>{stop}</option>
-            ))}
-          </datalist>
-          <Field name="Payment method">
-            <select
-              value={payment}
-              onChange={(e) => {
-                setPayment(e.target.value);
-                reset();
-              }}
-            >
-              <option value="cash">Cash</option>
-              <option value="card">Card</option>
-              <option value="wallet">Wallet</option>
-            </select>
-          </Field>
-          {pickupStop && nearby.data && (
-            <div className={s.nearbyBanner} role="status">
-              {nearby.data.count > 0 ? (
-                <>
-                  <strong>
-                    {nearby.data.count}{" "}
-                    {nearby.data.count === 1 ? "driver" : "drivers"} nearby
-                  </strong>{" "}
-                  · closest ~{nearby.data.drivers[0].distanceKm} km (
-                  {nearby.data.drivers[0].etaMinutes} min)
-                </>
-              ) : (
-                "No GPS-located drivers within 10 km yet — your request will broadcast to all online drivers."
+          <fieldset
+            disabled={est.isLoading || saving.isLoading}
+            className={s.form}
+          >
+            <div className={s.savedRow}>
+              {saved.home && (
+                <button
+                  type="button"
+                  className={s.chipBtn}
+                  onClick={() => applyPlace(pinMode, saved.home!)}
+                >
+                  🏠 Home
+                </button>
+              )}
+              {saved.work && (
+                <button
+                  type="button"
+                  className={s.chipBtn}
+                  onClick={() => applyPlace(pinMode, saved.work!)}
+                >
+                  💼 Work
+                </button>
+              )}
+              {pickup && pickupCoords && (
+                <button
+                  type="button"
+                  className={s.chipBtn}
+                  onClick={() =>
+                    savePlace("home", { label: pickup, coords: pickupCoords })
+                  }
+                >
+                  + Save pickup as Home
+                </button>
+              )}
+              {destination && destinationCoords && (
+                <button
+                  type="button"
+                  className={s.chipBtn}
+                  onClick={() =>
+                    savePlace("work", {
+                      label: destination,
+                      coords: destinationCoords,
+                    })
+                  }
+                >
+                  + Save dest as Work
+                </button>
               )}
             </div>
-          )}
-          {quote !== null && (
-            <div className={s.fare}>
-              Estimated fare <strong>{money(quote)}</strong>
+
+            <AddressSearch
+              label="Pickup"
+              value={pickup}
+              placeholder="Search Dhaka address or click map…"
+              onFocusField={() => setPinMode("pickup")}
+              onChangeText={(v) => {
+                setPickup(v);
+                setPickupCoords(stops[v]);
+                reset();
+              }}
+              onSelectPlace={(p) => applyPlace("pickup", p)}
+              onUseGps={useCurrentGps}
+            />
+
+            <AddressSearch
+              label="Destination"
+              value={destination}
+              placeholder="Where are you going?"
+              onFocusField={() => setPinMode("destination")}
+              onChangeText={(v) => {
+                setDestination(v);
+                setDestinationCoords(stops[v]);
+                reset();
+              }}
+              onSelectPlace={(p) => applyPlace("destination", p)}
+            />
+
+            {pickupCoords && nearby.data && (
+              <div className={s.nearbyBanner} role="status">
+                {nearby.data.count > 0 ? (
+                  <>
+                    <strong>
+                      {nearby.data.count}{" "}
+                      {nearby.data.count === 1 ? "driver" : "drivers"} nearby
+                    </strong>{" "}
+                    · closest ~{nearby.data.drivers[0].distanceKm} km (
+                    {nearby.data.drivers[0].etaMinutes} min)
+                  </>
+                ) : (
+                  "No GPS drivers within 10 km yet — request will broadcast to all online drivers."
+                )}
+              </div>
+            )}
+
+            <div className={s.field}>
+              <span>Choose ride tier</span>
+              <div className={s.tierGrid} role="radiogroup" aria-label="Ride tier">
+                {TIERS.map((tier) => {
+                  const preview =
+                    rawKm !== null
+                      ? Math.round(tier.base + tier.perKm * 1.25 * rawKm)
+                      : tier.flat;
+                  return (
+                    <button
+                      key={tier.id}
+                      type="button"
+                      className={`${s.tierCard} ${vehicleType === tier.id ? s.tierActive : ""}`}
+                      aria-pressed={vehicleType === tier.id}
+                      onClick={() => {
+                        setVehicleType(tier.id);
+                        reset();
+                      }}
+                    >
+                      <strong>{tier.label}</strong>
+                      <small>
+                        {tier.seats} · ~{money(preview)}
+                      </small>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          )}
-          {invalid && <p role="alert">{invalid}</p>}
-          {notice}
-          <button>{quote === null ? "Estimate fare" : "Request ride"}</button>
-        </fieldset>
-      </form>
+
+            <div className={s.savedRow}>
+              <Field name="Promo code (optional)">
+                <input
+                  maxLength={32}
+                  placeholder="DHAKA20, RIDO50, WELCOME"
+                  value={promoCode}
+                  onChange={(e) => {
+                    setPromoCode(e.target.value);
+                    reset();
+                  }}
+                />
+              </Field>
+              <Field name="Payment method">
+                <select
+                  value={payment}
+                  onChange={(e) => {
+                    setPayment(e.target.value);
+                    reset();
+                  }}
+                >
+                  <option value="cash">Cash</option>
+                  <option value="card">Card</option>
+                  <option value="wallet">Wallet</option>
+                </select>
+              </Field>
+            </div>
+
+            {quote !== null && (
+              <div className={s.fare}>
+                <div>
+                  <div>
+                    Estimated fare ({VEHICLE_LABELS[quote.vehicleType]})
+                  </div>
+                  {quote.discount > 0 && (
+                    <small>
+                      Promo {quote.promoCode} applied · Saved {money(quote.discount)}
+                    </small>
+                  )}
+                  {quote.distanceKm != null && (
+                    <small>
+                      {" "}
+                      · ~{quote.distanceKm} km ({quote.etaMinutes} min)
+                    </small>
+                  )}
+                </div>
+                <strong>{money(quote.fare)}</strong>
+              </div>
+            )}
+
+            {invalid && <p role="alert" className={s.error}>{invalid}</p>}
+            {notice}
+            <button>{quote === null ? "Estimate fare" : "Request ride"}</button>
+          </fieldset>
+        </form>
+
+        <BookingMap
+          pickupCoords={pickupCoords}
+          destinationCoords={destinationCoords}
+          pickupLabel={pickup}
+          destinationLabel={destination}
+          nearbyDrivers={nearby.data?.drivers}
+          pinMode={pinMode}
+          onPinModeChange={setPinMode}
+          onMapClick={handleMapClick}
+        />
+      </div>
     </section>
   );
 }
+
 export function RideCard({
   ride,
   details = true,
@@ -175,11 +557,21 @@ export function RideCard({
       <div className={s.tripHead}>
         <div className={s.actions}>
           <span className={s.pill}>{labels[ride.status]}</span>
+          {ride.vehicleType && (
+            <span className={s.pill}>
+              {VEHICLE_LABELS[ride.vehicleType] ?? ride.vehicleType}
+            </span>
+          )}
           {ride.distanceKm != null && (
             <span className={s.ratingBadge}>
               {ride.distanceKm} km away · ~{ride.etaMinutes ?? 2} min
             </span>
           )}
+          {ride.discount ? (
+            <span className={s.ratingBadge}>
+              {ride.promoCode} (-{money(ride.discount)})
+            </span>
+          ) : null}
         </div>
         <strong>{money(ride.fare)}</strong>
       </div>
@@ -204,6 +596,7 @@ export function RideCard({
     </div>
   );
 }
+
 function LiveLocation({ id }: { id: string }) {
   const [tracking, setTracking] = useState(false),
     [message, setMessage] = useState("");
@@ -265,6 +658,7 @@ function LiveLocation({ id }: { id: string }) {
     </div>
   );
 }
+
 const RIDE_STEPS: { key: Status; label: string }[] = [
   { key: "requested", label: "Requested" },
   { key: "accepted", label: "Accepted" },
@@ -309,7 +703,13 @@ function ActiveTrip({ ride, user }: { ride: Ride; user: User }) {
     act(() => update({ id: ride._id, status }).unwrap(), "Ride updated.");
   return (
     <section className={s.card}>
-      <h2>Your active ride</h2>
+      <div className={s.split}>
+        <h2>Your active ride</h2>
+        {ride.pickupOtp &&
+          (ride.status === "requested" || ride.status === "accepted") && (
+            <span className={s.otpBadge}>Pickup OTP · {ride.pickupOtp}</span>
+          )}
+      </div>
       <RideStepper status={ride.status} />
       <RideCard ride={ride} />
       {ride.driver && (
@@ -362,6 +762,7 @@ function ActiveTrip({ ride, user }: { ride: Ride; user: User }) {
     </section>
   );
 }
+
 function Offers() {
   const q = dash.useIncomingQuery(undefined, { pollingInterval: 15000 });
   const [change, state] = dash.useTransitionMutation();
@@ -371,7 +772,12 @@ function Offers() {
       <h2>Incoming requests</h2>
       <QueryState loading={q.isLoading} error={q.error} />
       {notice}
-      {q.data?.length === 0 && <p>Waiting for ride requests.</p>}
+      {q.data?.length === 0 && (
+        <div className={s.emptyState}>
+          <strong>Waiting for nearby ride requests</strong>
+          <p>New rider requests will appear here automatically.</p>
+        </div>
+      )}
       {q.data?.map((ride) => (
         <div className={s.offer} key={ride._id}>
           <RideCard ride={ride} details={false} />
@@ -399,6 +805,7 @@ function Offers() {
     </section>
   );
 }
+
 export function Workspace({ user }: { user: User }) {
   const q = dash.useActiveQuery(undefined, { pollingInterval: 15000 });
   const [toggle, state] = dash.useAvailabilityMutation();
@@ -441,7 +848,13 @@ export function Workspace({ user }: { user: User }) {
                 onClick={() => {
                   if (!navigator.geolocation) {
                     void locFeedback.act(
-                      () => Promise.reject({ data: { message: "Geolocation unavailable. Select a Dhaka area instead." } }),
+                      () =>
+                        Promise.reject({
+                          data: {
+                            message:
+                              "Geolocation unavailable. Select a Dhaka area instead.",
+                          },
+                        }),
                       "",
                     );
                     return;
@@ -459,7 +872,13 @@ export function Workspace({ user }: { user: User }) {
                     },
                     () => {
                       void locFeedback.act(
-                        () => Promise.reject({ data: { message: "Could not read GPS. Select a Dhaka area instead." } }),
+                        () =>
+                          Promise.reject({
+                            data: {
+                              message:
+                                "Could not read GPS. Select a Dhaka area instead.",
+                            },
+                          }),
                         "",
                       );
                     },

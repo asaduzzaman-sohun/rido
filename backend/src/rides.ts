@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import {
@@ -9,7 +10,15 @@ import {
   pageNumber,
   escapeSearch,
 } from "./auth";
-import { Account, Ride, User, rideStates, participants } from "./models";
+import {
+  Account,
+  Ride,
+  User,
+  rideStates,
+  participants,
+  vehicleTypes,
+  type VehicleType,
+} from "./models";
 
 const coordinates = z.tuple([
   z.number().min(-180).max(180),
@@ -21,6 +30,8 @@ const trip = z
     destination: shortText,
     pickupCoords: coordinates.optional(),
     destinationCoords: coordinates.optional(),
+    vehicleType: z.enum(vehicleTypes).default("car"),
+    promoCode: z.string().trim().max(32).optional(),
     paymentMethod: z.enum(["cash", "wallet", "card"]).default("cash"),
   })
   .refine(
@@ -32,6 +43,25 @@ const trip = z
     "Provide both coordinate pairs",
   );
 
+const VEHICLE_RATES: Record<
+  VehicleType,
+  { base: number; perKm: number; flat: number; speedKmh: number }
+> = {
+  bike: { base: 30, perKm: 12, flat: 80, speedKmh: 28 },
+  cng: { base: 45, perKm: 14, flat: 110, speedKmh: 22 },
+  car: { base: 65, perKm: 18, flat: 150, speedKmh: 20 },
+  premier: { base: 110, perKm: 26, flat: 240, speedKmh: 20 },
+};
+
+const PROMOS: Record<
+  string,
+  { kind: "percent" | "flat"; value: number; maxDiscount?: number; minFare?: number }
+> = {
+  DHAKA20: { kind: "percent", value: 20, maxDiscount: 80 },
+  RIDO50: { kind: "flat", value: 50, minFare: 120 },
+  WELCOME: { kind: "percent", value: 15, maxDiscount: 60 },
+};
+
 export function haversineKm(a: [number, number], b: [number, number]): number {
   const [lon1, lat1] = a.map((v) => (v * Math.PI) / 180);
   const [lon2, lat2] = b.map((v) => (v * Math.PI) / 180);
@@ -41,16 +71,56 @@ export function haversineKm(a: [number, number], b: [number, number]): number {
   return 12742 * Math.asin(Math.sqrt(Math.min(1, h)));
 }
 
-export function estimateEtaMinutes(distanceKm: number): number {
-  return Math.max(2, Math.round((distanceKm / 25) * 60));
+export function estimateEtaMinutes(distanceKm: number, speedKmh = 25): number {
+  return Math.max(2, Math.round((distanceKm / speedKmh) * 60));
 }
 
-function quote(data: z.infer<typeof trip>) {
-  // A flat city fare applies to address-only bookings. GPS quotes use a distance allowance.
-  if (!data.pickupCoords || !data.destinationCoords) return 150;
-  return Math.round(
-    65 + 18 * 1.25 * haversineKm(data.pickupCoords, data.destinationCoords),
-  );
+function quoteDetails(data: z.infer<typeof trip>) {
+  const rate = VEHICLE_RATES[data.vehicleType];
+  let distanceKm: number | undefined;
+  let etaMinutes: number | undefined;
+  let baseFare = rate.flat;
+
+  if (data.pickupCoords && data.destinationCoords) {
+    const raw = haversineKm(data.pickupCoords, data.destinationCoords);
+    distanceKm = Math.round(raw * 1.25 * 100) / 100;
+    etaMinutes = estimateEtaMinutes(distanceKm, rate.speedKmh);
+    baseFare = Math.round(rate.base + rate.perKm * 1.25 * raw);
+  }
+
+  let discount = 0;
+  let appliedPromo: string | undefined;
+  const normalizedPromo = data.promoCode?.trim().toUpperCase();
+  if (normalizedPromo) {
+    const promo = PROMOS[normalizedPromo];
+    if (!promo) {
+      throw new HttpError(400, "Invalid promo code. Try DHAKA20, RIDO50, or WELCOME.");
+    }
+    if (promo.minFare && baseFare < promo.minFare) {
+      throw new HttpError(
+        400,
+        `Promo ${normalizedPromo} requires a minimum fare of BDT ${promo.minFare}`,
+      );
+    }
+    discount =
+      promo.kind === "percent"
+        ? Math.min(
+            Math.round((baseFare * promo.value) / 100),
+            promo.maxDiscount ?? baseFare,
+          )
+        : Math.min(promo.value, baseFare);
+    appliedPromo = normalizedPromo;
+  }
+
+  return {
+    fare: Math.max(30, baseFare - discount),
+    baseFare,
+    discount,
+    promoCode: appliedPromo,
+    vehicleType: data.vehicleType,
+    distanceKm,
+    etaMinutes,
+  };
 }
 
 function scope(user: Account) {
@@ -131,7 +201,7 @@ export function rideRoutes(notify: (...members: string[]) => void) {
   router.use(authenticate, active);
 
   router.post("/estimate", only("rider"), (req, res) => {
-    res.json({ fare: quote(trip.parse(req.body)) });
+    res.json(quoteDetails(trip.parse(req.body)));
   });
 
   router.get("/nearby-drivers", only("rider", "admin"), async (req, res) => {
@@ -151,6 +221,8 @@ export function rideRoutes(notify: (...members: string[]) => void) {
 
   router.post("/", only("rider"), async (req, res) => {
     const data = trip.parse(req.body);
+    const pricing = quoteDetails(data);
+    const pickupOtp = String(crypto.randomInt(1000, 10000));
     const ride = await Ride.create({
       ...data,
       ...(data.pickupCoords
@@ -159,7 +231,11 @@ export function rideRoutes(notify: (...members: string[]) => void) {
           }
         : {}),
       rider: req.account._id,
-      fare: quote(data),
+      vehicleType: pricing.vehicleType,
+      promoCode: pricing.promoCode,
+      discount: pricing.discount,
+      fare: pricing.fare,
+      pickupOtp,
       status: "requested",
       riderActive: true,
       driverActive: false,
