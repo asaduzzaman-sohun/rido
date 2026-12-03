@@ -4,8 +4,8 @@
 }
 body {
   margin: 0;
-  background: var(--rd-bg, #fafaf6);
-  color: var(--rd-ink, #1e2a2f);
+  background: var(--rd-bg, #fafbf8);
+  color: var(--rd-ink, #17332a);
   font-family: var(--font-sans), var(--font-bn), "Segoe UI", sans-serif;
 }
 button,
@@ -18,13 +18,13 @@ button {
   cursor: pointer;
 }
 :focus-visible {
-  outline: 2px solid var(--rd-primary, #205967);
+  outline: 2px solid var(--rd-primary, #116346);
   outline-offset: 2px;
 }
 
-/* Auth panels — editorial hairline styling, full light/dark support */
+/* Auth panels — modern rounded botanical editorial styling */
 .auth-area {
-  background: var(--rd-bg, #fafaf6);
+  background: var(--rd-bg, #fafbf8);
   padding: clamp(2.2rem, 6vw, 4.5rem) 1rem;
   min-height: 74vh;
   display: grid;
@@ -33,10 +33,9 @@ button {
 .auth-panel {
   width: min(100%, 31rem);
   background: var(--rd-card-bg, #ffffff);
-  color: var(--rd-ink, #1e2a2f);
-  border: 1px solid var(--rd-edge, #c8d2d3);
-  border-top: 3px solid var(--rd-primary, #205967);
-  border-radius: 3px;
+  color: var(--rd-ink, #17332a);
+  border: 1px solid var(--rd-edge, #d3e0d6);
+  border-radius: 16px;
   padding: clamp(1.5rem, 4.5vw, 2.5rem);
 }
 .auth-panel h1 {
@@ -45,7 +44,7 @@ button {
   letter-spacing: -0.03em;
   font-weight: 400;
   line-height: 1.1;
-  color: var(--rd-ink-strong, #101c21);
+  color: var(--rd-ink-strong, #0d261f);
   margin: 0 0 1.35rem;
 }
 .auth-panel form,
@@ -59,38 +58,42 @@ button {
 .auth-panel label {
   font-size: 0.9rem;
   font-weight: 600;
-  color: var(--rd-ink, #1e2a2f);
+  color: var(--rd-ink, #17332a);
 }
 .auth-panel input,
 .auth-panel select {
-  padding: 0.72rem 0.8rem;
-  border: 1px solid var(--rd-edge, #c8d2d3);
-  border-radius: 3px;
-  background: var(--rd-bg, #fafaf6);
-  color: var(--rd-ink-strong, #101c21);
+  padding: 0.74rem 0.85rem;
+  border: 1px solid var(--rd-edge, #d3e0d6);
+  border-radius: 10px;
+  background: var(--rd-surface, #f1f5ef);
+  color: var(--rd-ink-strong, #0d261f);
   width: 100%;
   font-weight: 400;
 }
 .auth-panel button {
   border: 1px solid transparent;
-  border-radius: 3px;
-  background: var(--rd-primary, #205967);
-  color: var(--rd-primary-ink, #ffffff);
-  padding: 0.82rem 1rem;
+  border-radius: 10px;
+  background: var(--rd-forest, #113b30);
+  color: #ffffff;
+  padding: 0.84rem 1rem;
   font-weight: 700;
+}
+html[data-theme="dark"] .auth-panel button {
+  background: var(--rd-primary, #1f8a63);
+  color: var(--rd-primary-ink, #07140f);
 }
 .auth-panel button:hover:not(:disabled) {
   filter: brightness(1.07);
 }
 .auth-panel p {
   margin: 0.85rem 0 0;
-  color: var(--rd-muted, #4c6068);
+  color: var(--rd-muted, #4f665d);
   font-size: 0.93rem;
 }
 .auth-panel a {
   text-decoration: underline;
   text-underline-offset: 3px;
-  color: var(--rd-primary, #205967);
+  color: var(--rd-emerald, #116346);
   font-weight: 600;
 }
 .auth-panel [role="alert"] {
@@ -107,22 +110,21 @@ button {
   gap: 0.2rem;
   justify-items: start;
   text-align: left;
-  padding: 0.78rem 0.9rem !important;
-  border-radius: 3px !important;
-  border: 1px solid var(--rd-edge, #c8d2d3) !important;
-  background: var(--rd-surface, #f0f2ee) !important;
-  color: var(--rd-ink, #1e2a2f) !important;
+  padding: 0.82rem 0.92rem !important;
+  border-radius: 12px !important;
+  border: 1.5px solid var(--rd-edge, #d3e0d6) !important;
+  background: var(--rd-surface, #f1f5ef) !important;
+  color: var(--rd-ink, #17332a) !important;
 }
 .role-card small {
   font-weight: 400;
   font-size: 0.8rem;
-  color: var(--rd-muted, #4c6068);
+  color: var(--rd-muted, #4f665d);
 }
 .role-active {
-  border-color: var(--rd-primary, #205967) !important;
-  border-top: 3px solid var(--rd-primary, #205967) !important;
-  background: var(--rd-surface-alt, #e4eae7) !important;
-  color: var(--rd-ink-strong, #101c21) !important;
+  border-color: var(--rd-primary, #116346) !important;
+  background: var(--rd-surface-alt, #e6efe2) !important;
+  color: var(--rd-ink-strong, #0d261f) !important;
 }
 .pw-wrap {
   position: relative;
@@ -136,7 +138,7 @@ button {
   position: absolute;
   right: 0.45rem;
   background: transparent !important;
-  color: var(--rd-muted, #4c6068) !important;
+  color: var(--rd-muted, #4f665d) !important;
   padding: 0.35rem !important;
   display: grid;
   place-items: center;
@@ -146,9 +148,9 @@ button {
   gap: 0.3rem;
 }
 .pw-bar-track {
-  height: 5px;
-  border-radius: 0;
-  background: var(--rd-surface-alt, #e4eae7);
+  height: 6px;
+  border-radius: 999px;
+  background: var(--rd-surface-alt, #e6efe2);
   overflow: hidden;
 }
 .pw-bar-fill {
@@ -156,9 +158,9 @@ button {
   transition: width 0.2s ease, background-color 0.2s ease;
 }
 .kyc-box {
-  border: 1px dashed var(--rd-edge, #c8d2d3);
-  border-radius: 3px;
-  padding: 0.9rem 1rem;
+  border: 1px dashed var(--rd-edge, #d3e0d6);
+  border-radius: 12px;
+  padding: 0.95rem 1rem;
   display: grid;
   gap: 0.75rem;
   margin: 0;
@@ -167,17 +169,17 @@ button {
   font-size: 0.82rem;
   font-weight: 700;
   padding: 0 0.4rem;
-  color: var(--rd-muted, #4c6068);
+  color: var(--rd-muted, #4f665d);
 }
 .demo-shortcuts {
   margin-top: 1.25rem;
   padding-top: 1rem;
-  border-top: 1px solid var(--rd-edge, #c8d2d3);
+  border-top: 1px solid var(--rd-edge, #d3e0d6);
   display: grid;
   gap: 0.65rem;
 }
 .demo-shortcuts > small {
-  color: var(--rd-muted, #4c6068);
+  color: var(--rd-muted, #4f665d);
   font-weight: 600;
   font-size: 0.82rem;
 }
@@ -190,20 +192,20 @@ button {
   display: grid;
   gap: 0.12rem;
   text-align: left;
-  padding: 0.6rem 0.75rem !important;
-  border-radius: 3px !important;
-  border: 1px solid var(--rd-edge, #c8d2d3) !important;
-  background: var(--rd-surface, #f0f2ee) !important;
-  color: var(--rd-ink-strong, #101c21) !important;
+  padding: 0.65rem 0.8rem !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--rd-edge, #d3e0d6) !important;
+  background: var(--rd-surface, #f1f5ef) !important;
+  color: var(--rd-ink-strong, #0d261f) !important;
   font-weight: 600 !important;
   font-size: 0.84rem !important;
 }
 .demo-btn:hover:not(:disabled) {
-  border-color: var(--rd-primary, #205967) !important;
-  background: var(--rd-surface-alt, #e4eae7) !important;
+  border-color: var(--rd-primary, #116346) !important;
+  background: var(--rd-surface-alt, #e6efe2) !important;
 }
 .demo-btn span {
   font-weight: 400;
   font-size: 0.78rem;
-  color: var(--rd-muted, #4c6068);
+  color: var(--rd-muted, #4f665d);
 }
