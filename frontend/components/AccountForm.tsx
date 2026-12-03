@@ -34,6 +34,13 @@ function passwordStrength(pw: string) {
   return { score, label: labels[score], color: colors[score] };
 }
 
+const DEMO_ACCOUNTS = [
+  { label: "Rider", name: "Nusrat Jahan", email: "rider@rido.demo" },
+  { label: "Driver (Online)", name: "Kamrul Hasan", email: "driver1@rido.demo" },
+  { label: "Driver (Pending)", name: "Sajid Hossain", email: "pending.driver@rido.demo" },
+  { label: "Admin", name: "Rido Admin", email: "admin@rido.demo" },
+] as const;
+
 export default function AccountForm({ register = false }: { register?: boolean }) {
   const router = useRouter();
   const dispatch = useDispatch();
@@ -42,6 +49,26 @@ export default function AccountForm({ register = false }: { register?: boolean }
   const [role, setRole] = useState<"rider" | "driver">("rider");
   const [pw, setPw] = useState("");
   const [showPw, setShowPw] = useState(false);
+
+  async function loginAs(email: string, password: string) {
+    setError("");
+    try {
+      const { user, token } = await authenticate({
+        register: false,
+        fields: { email, password },
+      }).unwrap();
+      dispatch(api.util.resetApiState());
+      localStorage.setItem("rido.token", token);
+      window.dispatchEvent(new Event("rido-auth"));
+      router.replace(user.status === "active" ? "/dashboard" : "/status");
+    } catch (failure) {
+      const details = failure as { data?: { message?: string } };
+      setError(
+        details.data?.message ||
+          "Could not reach Rido. Make sure the backend is running and demo accounts are seeded.",
+      );
+    }
+  }
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("role") === "driver") {
@@ -205,6 +232,25 @@ export default function AccountForm({ register = false }: { register?: boolean }
             {register ? "Log in" : "Create an account"}
           </Link>
         </p>
+        {!register && (
+          <div className="demo-shortcuts">
+            <small>Quick demo login (1-click · password: DemoPass123!)</small>
+            <div className="demo-grid">
+              {DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.email}
+                  type="button"
+                  disabled={isLoading}
+                  className="demo-btn"
+                  onClick={() => void loginAs(acc.email, "DemoPass123!")}
+                >
+                  <strong>{acc.label}</strong>
+                  <span>{acc.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
     </main>
   );
