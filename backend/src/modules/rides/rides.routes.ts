@@ -34,7 +34,7 @@ export function createRidesRoutes(realtime: RealtimeNotifier = noopRealtime) {
     requireRole("rider", "admin"),
     async (req, res) => {
       const q = nearbyDriversQuerySchema.parse(req.query);
-      res.json(await service.listNearbyDrivers(q));
+      res.json(await service.listNearbyDrivers(req.account, q));
     },
   );
 

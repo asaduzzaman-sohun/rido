@@ -7,13 +7,17 @@ import {
   verifyResetTokenConstantTime,
 } from "../src/modules/auth/auth.domain";
 import {
+  assertPaymentMethodAllowed,
   calculateQuote,
+  coarsenCoordinate,
   haversineKm,
+  maskDriverDisplayName,
   previousRideStateForProgress,
   summarizeEarningsSeries,
   verifyPickupOtpConstantTime,
 } from "../src/modules/rides/rides.domain";
 import { serializeRideForRole } from "../src/modules/rides/rides.serializer";
+import { maskNidNumber } from "../src/modules/users/users.serializer";
 import {
   assertCanReadReviews,
   assertProfileUpdateAllowedForRole,
@@ -113,6 +117,17 @@ describe("Pure Domain Unit Tests (Zero DB / Zero HTTP)", () => {
       expect(verifyPickupOtpConstantTime("4821", "4821")).toBe(true);
       expect(verifyPickupOtpConstantTime("4821", "4820")).toBe(false);
       expect(previousRideStateForProgress("completed")).toBe("in_transit");
+
+      expect(() =>
+        assertPaymentMethodAllowed("card", { NODE_ENV: "production" }),
+      ).toThrow(/verified gateway/);
+      expect(() =>
+        assertPaymentMethodAllowed("cash", { NODE_ENV: "production" }),
+      ).not.toThrow();
+
+      expect(maskDriverDisplayName("Kamrul Hasan")).toBe("Kamrul H.");
+      expect(coarsenCoordinate(90.374489)).toBe(90.374);
+      expect(maskNidNumber("1992261098412")).toBe("*********8412");
     });
 
     it("strips pickupOtp for drivers and strips participant phones on completed/cancelled rides", () => {

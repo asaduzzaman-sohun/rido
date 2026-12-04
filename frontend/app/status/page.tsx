@@ -2,7 +2,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { api, signOutSession } from "@/lib/api";
 
 interface StatusAccount {
   status: string;
@@ -146,9 +146,9 @@ export default function Status() {
           <button
             type="button"
             onClick={() => {
-              localStorage.removeItem("rido.token");
-              window.dispatchEvent(new Event("rido-auth"));
-              router.replace("/login");
+              void signOutSession().finally(() => {
+                router.replace("/login");
+              });
             }}
           >
             Log out

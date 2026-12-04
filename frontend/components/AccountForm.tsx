@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useDispatch } from "react-redux";
 import { Car, Eye, EyeOff, User as UserIcon } from "lucide-react";
 import { api } from "@/lib/api";
@@ -34,6 +33,11 @@ function passwordStrength(pw: string) {
   return { score, label: labels[score], color: colors[score] };
 }
 
+const SHOW_DEMO_SHORTCUTS =
+  process.env.NEXT_PUBLIC_DEMO_MODE === "true" ||
+  (process.env.NODE_ENV !== "production" &&
+    process.env.NEXT_PUBLIC_DEMO_MODE !== "false");
+
 const DEMO_ACCOUNTS = [
   { label: "Rider", name: "Nusrat Jahan", email: "rider@rido.demo" },
   { label: "Driver (Online)", name: "Kamrul Hasan", email: "driver1@rido.demo" },
@@ -42,7 +46,6 @@ const DEMO_ACCOUNTS = [
 ] as const;
 
 export default function AccountForm({ register = false }: { register?: boolean }) {
-  const router = useRouter();
   const dispatch = useDispatch();
   const [authenticate, { isLoading }] = auth.useAuthenticateMutation();
   const [error, setError] = useState("");
@@ -60,7 +63,7 @@ export default function AccountForm({ register = false }: { register?: boolean }
       dispatch(api.util.resetApiState());
       localStorage.setItem("rido.token", token);
       window.dispatchEvent(new Event("rido-auth"));
-      router.replace(user.status === "active" ? "/dashboard" : "/status");
+      window.location.assign(user.status === "active" ? "/dashboard" : "/status");
     } catch (failure) {
       const details = failure as { data?: { message?: string } };
       setError(
@@ -94,7 +97,7 @@ export default function AccountForm({ register = false }: { register?: boolean }
       dispatch(api.util.resetApiState());
       localStorage.setItem("rido.token", token);
       window.dispatchEvent(new Event("rido-auth"));
-      router.replace(user.status === "active" ? "/dashboard" : "/status");
+      window.location.assign(user.status === "active" ? "/dashboard" : "/status");
     } catch (failure) {
       const details = failure as { data?: { message?: string } };
       setError(
@@ -232,7 +235,7 @@ export default function AccountForm({ register = false }: { register?: boolean }
             {register ? "Log in" : "Create an account"}
           </Link>
         </p>
-        {!register && (
+        {!register && SHOW_DEMO_SHORTCUTS && (
           <div className="demo-shortcuts">
             <small>Quick demo login (1-click · password: DemoPass123!)</small>
             <div className="demo-grid">

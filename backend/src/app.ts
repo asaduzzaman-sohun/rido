@@ -1,4 +1,4 @@
-import express from "express";
+import express, { type RequestHandler } from "express";
 import mongoose from "mongoose";
 import cors from "cors";
 import helmet from "helmet";
@@ -45,7 +45,13 @@ export function createApp(options: AppOptions = {}) {
   app.use(createHttpLogger());
   app.use(
     helmet({
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          defaultSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+        },
+      },
     }),
     cors({ origin }),
     express.json({ limit: "32kb" }),
@@ -87,10 +93,14 @@ export function createApp(options: AppOptions = {}) {
   });
 
   if (process.env.NODE_ENV !== "production") {
+    const relaxDocsCsp: RequestHandler = (_req, res, next) => {
+      res.removeHeader("Content-Security-Policy");
+      next();
+    };
     app.get("/api/openapi.json", (_req, res) => {
       res.json(openApiSpec);
     });
-    app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(openApiSpec));
+    app.use("/api/docs", relaxDocsCsp, swaggerUi.serve, swaggerUi.setup(openApiSpec));
   }
 
   app.use(

@@ -102,6 +102,32 @@ export function generatePickupOtp(): string {
   return String(crypto.randomInt(1000, 10000));
 }
 
+export function assertPaymentMethodAllowed(
+  paymentMethod: "cash" | "wallet" | "card",
+  env: { NODE_ENV?: string; ALLOW_SANDBOX_PAYMENTS?: string },
+): void {
+  if (
+    env.NODE_ENV === "production" &&
+    env.ALLOW_SANDBOX_PAYMENTS !== "true" &&
+    paymentMethod !== "cash"
+  ) {
+    throw new HttpError(
+      400,
+      "Digital card and wallet payments require a verified gateway in production. Please choose Cash.",
+    );
+  }
+}
+
+export function maskDriverDisplayName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return parts[0] || "Rido Driver";
+  return `${parts[0]} ${parts[parts.length - 1][0]}.`;
+}
+
+export function coarsenCoordinate(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
 export function verifyPickupOtpConstantTime(
   expectedOtp: string,
   providedOtp: string,

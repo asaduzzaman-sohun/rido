@@ -36,7 +36,9 @@ export class AdminService {
     ]);
 
     return {
-      items: users.map(serializePublicUser),
+      items: users.map((u) =>
+        serializePublicUser(u, { maskSensitivePii: true }),
+      ),
       page: q.page,
       total,
       pages: Math.ceil(total / 10),

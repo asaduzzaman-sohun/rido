@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useDispatch } from "react-redux";
 import { io } from "socket.io-client";
 import Link from "next/link";
-import { API_URL } from "@/lib/api";
+import { API_URL, signOutSession } from "@/lib/api";
 import { dash } from "./dashboardApi";
 import { QueryState } from "./shared";
 import s from "./dashboard.module.css";
@@ -85,10 +85,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                 <Link href="/dashboard?view=profile">Profile & safety</Link>
                 <button
                   onClick={() => {
-                    localStorage.removeItem("rido.token");
-                    localStorage.removeItem("rido.user");
-                    dispatch(dash.util.resetApiState());
-                    window.location.assign("/login");
+                    void signOutSession().finally(() => {
+                      dispatch(dash.util.resetApiState());
+                      window.location.assign("/login");
+                    });
                   }}
                 >
                   Sign out

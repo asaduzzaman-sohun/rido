@@ -23,6 +23,7 @@ const envSchema = z
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(200),
     AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
     ALLOW_DEV_RESET_TOKEN: z.string().optional(),
+    ALLOW_SANDBOX_PAYMENTS: z.string().optional(),
     DRIVER_LOCATION_MAX_AGE_MINUTES: z.coerce
       .number()
       .int()

@@ -13,6 +13,12 @@ import { Field, Pager, QueryState, Stats, useFeedback } from "./shared";
 import UiSelect from "@/components/UiSelect";
 import s from "./dashboard.module.css";
 
+function safeCsvCell(value: unknown): string {
+  const raw = String(value ?? "");
+  const sanitized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${sanitized.replace(/"/g, '""')}"`;
+}
+
 export function History({ admin = false }: { admin?: boolean }) {
   const [filters, setFilters] = useState<Record<string, string>>({}),
     [page, setPage] = useState(1);
@@ -22,7 +28,7 @@ export function History({ admin = false }: { admin?: boolean }) {
   function exportCsv() {
     const items = q.currentData?.items ?? [];
     if (items.length === 0) return;
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const esc = safeCsvCell;
     const header = [
       "Date",
       "Pickup",
@@ -198,7 +204,7 @@ export function Accounts() {
   function exportUsersCsv() {
     const items = q.currentData?.items ?? [];
     if (items.length === 0) return;
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const esc = safeCsvCell;
     const header = [
       "ID",
       "Name",
@@ -453,8 +459,8 @@ export function Earnings() {
   function exportEarningsCsv() {
     if (!v || v.series.length === 0) return;
     const csv = [
-      "Date,Gross Earnings (BDT)",
-      ...v.series.map((d) => `${d.date},${d.amount}`),
+      ["Date", "Gross Earnings (BDT)"].map(safeCsvCell).join(","),
+      ...v.series.map((d) => [d.date, d.amount].map(safeCsvCell).join(",")),
     ].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);

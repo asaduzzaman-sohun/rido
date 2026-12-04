@@ -10,10 +10,13 @@ import {
   type VehicleType,
 } from "../../db/models";
 import {
+  assertPaymentMethodAllowed,
   calculateQuote,
+  coarsenCoordinate,
   estimateEtaMinutes,
   generatePickupOtp,
   haversineKm,
+  maskDriverDisplayName,
   MAX_OTP_ATTEMPTS,
   previousRideStateForProgress,
   PROMOS,
@@ -113,16 +116,32 @@ export class RidesService {
     });
   }
 
-  async listNearbyDrivers(q: NearbyDriversQuery) {
-    const drivers = await this.findNearbyAvailableDrivers(
+  async listNearbyDrivers(viewer: Account, q: NearbyDriversQuery) {
+    const effectiveRadius =
+      viewer.role === "admin" ? q.radiusKm : Math.min(q.radiusKm, 15);
+    const rawDrivers = await this.findNearbyAvailableDrivers(
       [q.lng, q.lat],
-      q.radiusKm,
+      effectiveRadius,
       q.vehicleType,
     );
-    return { count: drivers.length, radiusKm: q.radiusKm, drivers };
+    const drivers =
+      viewer.role === "admin"
+        ? rawDrivers
+        : rawDrivers.map((d) => ({
+            ...d,
+            name: maskDriverDisplayName(d.name),
+            location: d.location
+              ? {
+                  lng: coarsenCoordinate(d.location.lng),
+                  lat: coarsenCoordinate(d.location.lat),
+                }
+              : undefined,
+          }));
+    return { count: drivers.length, radiusKm: effectiveRadius, drivers };
   }
 
   async createRide(rider: Account, input: TripRequestInput) {
+    assertPaymentMethodAllowed(input.paymentMethod, process.env);
     const pricing = calculateQuote(input);
 
     if (pricing.promoCode) {
@@ -332,6 +351,15 @@ export class RidesService {
   }
 
   async markCompletedRidePaid(rider: Account, rideId: string) {
+    if (
+      process.env.NODE_ENV === "production" &&
+      process.env.ALLOW_SANDBOX_PAYMENTS !== "true"
+    ) {
+      throw new HttpError(
+        400,
+        "Unverified client payment confirmation is disabled in production.",
+      );
+    }
     const ride = await Ride.findOneAndUpdate(
       {
         _id: rideId,

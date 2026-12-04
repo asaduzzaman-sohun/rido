@@ -1,7 +1,17 @@
 import { signSessionToken } from "../../core/middleware/auth.middleware";
 import type { Account } from "../../db/models";
 
-export function serializePublicUser(user: Account) {
+export function maskNidNumber(nid?: string): string {
+  if (!nid) return "";
+  const trimmed = nid.trim();
+  if (trimmed.length <= 4) return trimmed;
+  return "*".repeat(trimmed.length - 4) + trimmed.slice(-4);
+}
+
+export function serializePublicUser(
+  user: Account,
+  options: { maskSensitivePii?: boolean } = {},
+) {
   const {
     _id,
     name,
@@ -35,7 +45,9 @@ export function serializePublicUser(user: Account) {
     vehicleType: vehicleType ?? "car",
     vehiclePlate: vehiclePlate ?? "",
     licenseNumber: licenseNumber ?? "",
-    nidNumber: nidNumber ?? "",
+    nidNumber: options.maskSensitivePii
+      ? maskNidNumber(nidNumber)
+      : (nidNumber ?? ""),
     kycStatus: kycStatus ?? "not_submitted",
     kycNotes: kycNotes ?? "",
     emergencyContact,
