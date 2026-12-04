@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadEnv, parseOrigins } from "../src/env";
+import { loadEnv, parseOrigins } from "../src/core/config/env";
 
 describe("env validation", () => {
   const validSecret = "a".repeat(32);

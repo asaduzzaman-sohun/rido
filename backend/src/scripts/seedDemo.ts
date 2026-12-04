@@ -1,9 +1,18 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
-import { AuditLog, Ride, User } from "./models";
+import { AuditLog, Ride, User } from "../db/models";
 
 async function seedDemo() {
+  if (
+    process.env.NODE_ENV === "production" &&
+    process.env.ALLOW_DEMO_SEED_IN_PROD !== "true"
+  ) {
+    throw new Error(
+      "Refusing to seed public demo credentials when NODE_ENV=production.",
+    );
+  }
+
   const uri = process.env.MONGODB_URI;
   if (!uri) throw new Error("Set MONGODB_URI before running seed:demo");
   await mongoose.connect(uri);
@@ -11,10 +20,7 @@ async function seedDemo() {
 
   const hash = await bcrypt.hash("DemoPass123!", 10);
 
-  const upsertUser = async (
-    email: string,
-    doc: Record<string, unknown>,
-  ) =>
+  const upsertUser = async (email: string, doc: Record<string, unknown>) =>
     User.findOneAndUpdate(
       { email },
       { $setOnInsert: { email, passwordHash: hash, ...doc } },

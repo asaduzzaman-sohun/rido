@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
 import { createApp } from "../src/app";
-import { AuditLog, Ride, User } from "../src/models";
+import { AuditLog, Ride, User } from "../src/db/models";
 
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "test-secret-key-that-is-at-least-32-chars-long";
@@ -916,5 +916,55 @@ describe("Security & Dispatch regression fixes (B1-B10)", () => {
       .set("Authorization", `Bearer ${rider.body.token}`)
       .send({ pickup: "C", destination: "D", promoCode: "WELCOME" });
     expect(second.status).toBe(400);
+  });
+
+  it("revokes JWT on logout and locks pickup OTP after 5 failed guesses", async () => {
+    const adminToken = await createAdminToken();
+    const rider = await registerUser("rider", "logout-r@rido.test");
+    const driver = await registerUser("driver", "otp-lock-d@rido.test");
+
+    await request(app)
+      .patch(`/api/admin/users/${driver.body.user._id}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ status: "active" });
+    await request(app)
+      .patch("/api/me/availability")
+      .set("Authorization", `Bearer ${driver.body.token}`)
+      .send({ online: true });
+
+    const ride = await request(app)
+      .post("/api/rides")
+      .set("Authorization", `Bearer ${rider.body.token}`)
+      .send({ pickup: "Mirpur 10", destination: "Farmgate" });
+    await request(app)
+      .patch(`/api/rides/${ride.body._id}/status`)
+      .set("Authorization", `Bearer ${driver.body.token}`)
+      .send({ status: "accepted" });
+
+    for (let i = 0; i < 5; i++) {
+      const wrong = await request(app)
+        .patch(`/api/rides/${ride.body._id}/status`)
+        .set("Authorization", `Bearer ${driver.body.token}`)
+        .send({ status: "picked_up", otp: "0000" });
+      expect(wrong.status).toBe(400);
+    }
+
+    // 6th attempt even with real OTP is locked out (429)
+    const locked = await request(app)
+      .patch(`/api/rides/${ride.body._id}/status`)
+      .set("Authorization", `Bearer ${driver.body.token}`)
+      .send({ status: "picked_up", otp: ride.body.pickupOtp });
+    expect(locked.status).toBe(429);
+
+    // Server-side logout revokes token immediately
+    const out = await request(app)
+      .post("/api/auth/logout")
+      .set("Authorization", `Bearer ${rider.body.token}`);
+    expect(out.status).toBe(200);
+
+    const afterLogout = await request(app)
+      .get("/api/me")
+      .set("Authorization", `Bearer ${rider.body.token}`);
+    expect(afterLogout.status).toBe(401);
   });
 });

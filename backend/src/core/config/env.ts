@@ -37,6 +37,16 @@ const envSchema = z
         message: "MONGODB_URI is required",
       });
     }
+    if (
+      val.NODE_ENV === "production" &&
+      val.ALLOW_DEV_RESET_TOKEN === "true"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ALLOW_DEV_RESET_TOKEN"],
+        message: "ALLOW_DEV_RESET_TOKEN cannot be enabled in production",
+      });
+    }
   });
 
 export type Env = z.infer<typeof envSchema>;

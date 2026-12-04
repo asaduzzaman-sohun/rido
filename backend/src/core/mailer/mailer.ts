@@ -1,4 +1,4 @@
-import { logger } from "./logger";
+import { logger } from "../logger/logger";
 
 export interface ResetEmailPayload {
   to: string;

@@ -2,12 +2,17 @@ import crypto from "node:crypto";
 import pino from "pino";
 import pinoHttp from "pino-http";
 
+const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
+
 const redactPaths = [
   "req.headers.authorization",
   "req.headers.cookie",
   "req.body.password",
   "req.body.currentPassword",
   "req.body.newPassword",
+  "req.body.token",
+  "req.body.otp",
+  "req.body.nidNumber",
   "res.headers['set-cookie']",
 ];
 
@@ -25,10 +30,8 @@ export function createHttpLogger() {
     logger,
     genReqId(req, res) {
       const existing = req.headers["x-request-id"];
-      const id =
-        typeof existing === "string" && existing.trim().length > 0
-          ? existing.trim().slice(0, 128)
-          : crypto.randomUUID();
+      const trimmed = typeof existing === "string" ? existing.trim() : "";
+      const id = SAFE_REQUEST_ID.test(trimmed) ? trimmed : crypto.randomUUID();
       res.setHeader("X-Request-Id", id);
       return id;
     },

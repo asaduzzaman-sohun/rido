@@ -1,19 +1,21 @@
-import express, { ErrorRequestHandler, Request } from "express";
+import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
 import helmet from "helmet";
-import { rateLimit } from "express-rate-limit";
 import swaggerUi from "swagger-ui-express";
-import { ZodError } from "zod";
-import { HttpError } from "./auth";
-import { createAccountsRouter } from "./accounts";
-import { parseOrigins } from "./env";
-import { createHttpLogger, logger } from "./logger";
-import { openApiSpec } from "./openapi";
-import { reportingRoutes } from "./reporting";
-import { rideRoutes } from "./rides";
+import { parseOrigins } from "./core/config/env";
+import { errorHandler, notFoundHandler } from "./core/errors/errorHandler";
+import { createHttpLogger } from "./core/logger/logger";
+import { createApiRateLimiter } from "./core/middleware/rateLimit";
+import { noopRealtime, type RealtimeNotifier } from "./core/realtime/socket";
+import { openApiSpec } from "./docs/openapi";
+import { createAdminRoutes } from "./modules/admin/admin.routes";
+import { createAuthRoutes } from "./modules/auth/auth.routes";
+import { createRidesRoutes } from "./modules/rides/rides.routes";
+import { createUsersRoutes } from "./modules/users/users.routes";
 
 export interface AppOptions {
+  realtime?: RealtimeNotifier;
   notify?: (...rooms: string[]) => void;
   frontendOrigin?: string;
   trustProxy?: string;
@@ -23,37 +25,13 @@ export interface AppOptions {
   authRateLimitMax?: number;
 }
 
-function statusToCode(status: number): string {
-  switch (status) {
-    case 400:
-      return "BAD_REQUEST";
-    case 401:
-      return "UNAUTHORIZED";
-    case 403:
-      return "FORBIDDEN";
-    case 404:
-      return "NOT_FOUND";
-    case 409:
-      return "CONFLICT";
-    case 413:
-      return "PAYLOAD_TOO_LARGE";
-    case 429:
-      return "RATE_LIMITED";
-    default:
-      return status >= 500 ? "INTERNAL_ERROR" : "ERROR";
-  }
-}
-
-function requestIdOf(req: Request): string | undefined {
-  const id = (req as Request & { id?: unknown }).id;
-  return typeof id === "string" || typeof id === "number"
-    ? String(id)
-    : undefined;
-}
-
 export function createApp(options: AppOptions = {}) {
   const app = express();
-  const notify = options.notify ?? (() => {});
+  const realtime: RealtimeNotifier = options.realtime ?? {
+    ...noopRealtime,
+    ...(options.notify ? { notify: options.notify } : {}),
+  };
+
   const origin = parseOrigins(
     options.frontendOrigin ??
       process.env.FRONTEND_ORIGIN ??
@@ -84,24 +62,7 @@ export function createApp(options: AppOptions = {}) {
     options.authRateLimitMax ?? Number(process.env.AUTH_RATE_LIMIT_MAX ?? 20);
 
   if (enableRateLimit) {
-    app.use(
-      "/api",
-      rateLimit({
-        windowMs: rateLimitWindowMs,
-        limit: rateLimitMax,
-        standardHeaders: true,
-        legacyHeaders: false,
-        skip: (req) =>
-          req.path === "/health" ||
-          req.path === "/ready" ||
-          req.path === "/openapi.json" ||
-          req.path.startsWith("/docs"),
-        message: {
-          code: "RATE_LIMITED",
-          message: "Too many requests. Please slow down.",
-        },
-      }),
-    );
+    app.use("/api", createApiRateLimiter(rateLimitWindowMs, rateLimitMax));
   }
 
   app.get("/api/health", (_req, res) => {
@@ -125,84 +86,35 @@ export function createApp(options: AppOptions = {}) {
     }
   });
 
-  app.get("/api/openapi.json", (_req, res) => {
-    res.json(openApiSpec);
-  });
-  app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(openApiSpec));
+  if (process.env.NODE_ENV !== "production") {
+    app.get("/api/openapi.json", (_req, res) => {
+      res.json(openApiSpec);
+    });
+    app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(openApiSpec));
+  }
 
   app.use(
     "/api",
-    createAccountsRouter({
+    createAuthRoutes({
+      realtime,
       enableRateLimit,
       rateLimitWindowMs,
       authRateLimitMax,
     }),
   );
-  app.use("/api/rides", rideRoutes(notify));
-  app.use("/api", reportingRoutes(notify));
+  app.use(
+    "/api",
+    createUsersRoutes({
+      realtime,
+      enableRateLimit,
+      rateLimitWindowMs,
+      authRateLimitMax,
+    }),
+  );
+  app.use("/api", createRidesRoutes(realtime));
+  app.use("/api", createAdminRoutes(realtime));
 
-  app.use((req, res) => {
-    res.status(404).json({
-      code: "NOT_FOUND",
-      message: "Endpoint not found",
-      requestId: requestIdOf(req),
-    });
-  });
-
-  const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
-    const requestId = requestIdOf(req);
-    if (error instanceof ZodError) {
-      res.status(400).json({
-        code: "VALIDATION_ERROR",
-        message: error.issues
-          .map((i) =>
-            [i.path.join("."), i.message].filter(Boolean).join(" — "),
-          )
-          .join(". "),
-        requestId,
-      });
-      return;
-    }
-    if (error instanceof HttpError) {
-      res.status(error.status).json({
-        code: statusToCode(error.status),
-        message: error.message,
-        requestId,
-      });
-      return;
-    }
-    if (error && typeof error === "object" && "code" in error && error.code === 11000) {
-      const keyPattern = (error as { keyPattern?: Record<string, unknown> })
-        .keyPattern;
-      res.status(409).json({
-        code: "CONFLICT",
-        message: keyPattern?.email
-          ? "Email already registered"
-          : "An active ride already exists",
-        requestId,
-      });
-      return;
-    }
-    if (
-      error &&
-      typeof error === "object" &&
-      "status" in error &&
-      (error.status === 400 || error.status === 413)
-    ) {
-      res.status(error.status as number).json({
-        code: statusToCode(error.status as number),
-        message: "Invalid request body",
-        requestId,
-      });
-      return;
-    }
-    logger.error({ err: error, requestId }, "Unhandled request error");
-    res.status(500).json({
-      code: "INTERNAL_ERROR",
-      message: "Request could not be completed",
-      requestId,
-    });
-  };
+  app.use(notFoundHandler);
   app.use(errorHandler);
 
   return app;
